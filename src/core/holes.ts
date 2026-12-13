@@ -1,10 +1,16 @@
 import type { Course } from "./course";
 
+/** One hole of the round: a course plus its par. Plain data, like Course. */
+export interface Hole extends Course {
+  par: number;
+}
+
 /**
- * Test green: a chamfered rectangle with one block in the middle. The block stands on the straight
+ * Hole 1, the original test green: a chamfered rectangle with one block in the middle. The block stands on the straight
  * line from the tee to the cup, so you have to go round it or bank off a wall.
  */
-export const PRACTICE: Course = {
+export const PRACTICE: Hole = {
+  par: 3,
   outline: [
     { x: 200, y: 100 },
     { x: 1080, y: 100 },
@@ -41,3 +47,39 @@ export const PRACTICE: Course = {
     ],
   ],
 };
+
+/**
+ * Hole 2, the dogleg: a long fairway along the bottom that turns up the right-hand side to the cup.
+ * A diamond in the elbow splits the turn, so you either play round it or bank off it.
+ */
+export const DOGLEG: Hole = {
+  par: 3,
+  outline: [
+    { x: 200, y: 440 },
+    { x: 880, y: 440 },
+    { x: 880, y: 170 },
+    { x: 940, y: 110 },
+    { x: 1080, y: 110 },
+    { x: 1140, y: 170 },
+    { x: 1140, y: 560 },
+    { x: 1080, y: 620 },
+    { x: 200, y: 620 },
+    { x: 140, y: 560 },
+    { x: 140, y: 500 },
+  ],
+  blocks: [
+    [
+      { x: 1010, y: 480 },
+      { x: 1050, y: 520 },
+      { x: 1010, y: 560 },
+      { x: 970, y: 520 },
+    ],
+  ],
+  tee: { x: 230, y: 530 },
+  cup: { x: 1010, y: 200 },
+  slopes: [],
+  sand: [],
+};
+
+/** The round, in order. */
+export const HOLES: readonly Hole[] = [PRACTICE, DOGLEG];

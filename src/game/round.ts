@@ -1,0 +1,66 @@
+import type { Hole } from "../core/holes";
+import type { Vec } from "../core/vec";
+import { Play, RESTART_DELAY } from "./play";
+
+/** `?hole=N` (1-based) picks the starting hole; missing or out of range gives hole 1. Returns a 0-based index. */
+export function holeFromQuery(search: string, count: number): number {
+  const n = Number(new URLSearchParams(search).get("hole"));
+  return Number.isInteger(n) && n >= 1 && n <= count ? n - 1 : 0;
+}
+
+/** A round of holes played in order: which hole is up and the strokes taken on each. No DOM. */
+export class Round {
+  /** 0-based index of the hole being played. */
+  index: number;
+  play: Play;
+  /** Strokes on each hole once it is holed; null until then. */
+  readonly scores: (number | null)[];
+
+  constructor(readonly holes: readonly Hole[], start = 0) {
+    if (holes.length === 0) throw new Error("A round needs at least one hole.");
+    this.index = Math.min(Math.max(0, start), holes.length - 1);
+    this.play = new Play(holes[this.index]);
+    this.scores = holes.map(() => null);
+  }
+
+  get hole(): Hole {
+    return this.holes[this.index];
+  }
+
+  /** 1-based number of the hole being played. */
+  get number(): number {
+    return this.index + 1;
+  }
+
+  get isLastHole(): boolean {
+    return this.index === this.holes.length - 1;
+  }
+
+  /** True once the current hole is holed and the pause is over, so a click moves on. */
+  get canMoveOn(): boolean {
+    return this.play.holed && this.play.holedFor >= RESTART_DELAY;
+  }
+
+  /** On to the next hole; after the last one, a fresh round from hole 1. */
+  next(): void {
+    if (this.isLastHole) {
+      this.scores.fill(null);
+      this.index = 0;
+    } else this.index++;
+    this.play = new Play(this.hole);
+  }
+
+  pointerDown(p: Vec): void {
+    if (this.play.holed) {
+      if (this.canMoveOn) this.next();
+      return;
+    }
+    this.play.pointerDown(p);
+  }
+
+  update(dt: number): void {
+    const wasHoled = this.play.holed;
+    this.play.update(dt);
+    if (this.play.holed && !wasHoled) this.scores[this.index] = this.play.strokes;
+  }
+}

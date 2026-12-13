@@ -14,8 +14,10 @@
     "shot": "node scripts/screenshot.mjs",
     "try:putt": "node scripts/try-putt.mjs",
     "find:shots": "node scripts/find-shots.mjs",
+    "find:route": "node scripts/find-route.mjs",
     "zoom": "node scripts/zoom.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "play:hole": "node scripts/play-hole.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.66.0",

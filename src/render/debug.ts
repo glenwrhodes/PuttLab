@@ -283,5 +283,6 @@ export function drawDebug(ctx: CanvasRenderingContext2D, play: Play): void {
   drawTrail(ctx, play);
   drawBallForces(ctx, play);
   drawPanelReadout(ctx, play);
-  label(ctx, "DEBUG VIEW  ·  D to hide", VIEW_W / 2, 44, DEBUG.text, "center");
+  // Bottom-left: clear of the HUD pills along the top and the readout panel bottom-right.
+  label(ctx, "DEBUG VIEW  ·  D to hide", 34, VIEW_H - 30, DEBUG.text);
 }

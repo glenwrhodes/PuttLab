@@ -6,7 +6,7 @@ import { stepHole } from "../core/sim";
 import { type Vec, len } from "../core/vec";
 import { ShotTrace } from "./trace";
 
-/** After holing out, a click only restarts once the drop and banner have had this long (s). */
+/** After holing out, a click only moves on once the drop and banner have had this long (s). */
 export const RESTART_DELAY = 0.6;
 
 /** State of one hole being played: the ball, the aim in progress, the stroke count. No DOM. */
@@ -51,11 +51,9 @@ export class Play {
     this.trace.clear();
   }
 
+  /** Clicks after holing out are the Round's to handle (move on); here they do nothing. */
   pointerDown(p: Vec): void {
-    if (this.holed) {
-      if (this.holedFor >= RESTART_DELAY) this.reset();
-      return;
-    }
+    if (this.holed) return;
     if (!isMoving(this.ball) && isOnBall(p, this.ball.pos)) this.pull = { ...p };
   }
 

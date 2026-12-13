@@ -43,7 +43,7 @@ describe("Play", () => {
     expect(play.aiming).toBe(false);
   });
 
-  it("holes out: the ball drops, strokes are kept, and a click restarts only after a short pause", () => {
+  it("holes out: the ball drops, strokes are kept, and clicks no longer move it", () => {
     const play = new Play(PRACTICE);
     const cup = PRACTICE.cup;
     play.ball.pos = { x: cup.x - 60, y: cup.y };
@@ -54,14 +54,11 @@ describe("Play", () => {
     expect(play.strokes).toBe(1);
     expect(play.ball.pos).toEqual(cup);
 
-    play.pointerDown(cup); // too soon: ignored
-    expect(play.holed).toBe(true);
     for (let i = 0; i < 120; i++) play.update(1 / 120);
-    expect(play.ball.pos).toEqual(cup); // stays put in the cup
     play.pointerDown(cup);
-    expect(play.holed).toBe(false);
-    expect(play.strokes).toBe(0);
-    expect(play.ball.pos).toEqual(tee);
+    expect(play.holed).toBe(true);
+    expect(play.aiming).toBe(false);
+    expect(play.ball.pos).toEqual(cup); // stays put in the cup
   });
 
   it("counts every stroke up to the one that drops", () => {

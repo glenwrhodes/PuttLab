@@ -1,7 +1,7 @@
 import { BALL_RADIUS, isMoving } from "../core/physics";
 import { len } from "../core/vec";
 import { viewToClient } from "../core/viewport";
-import type { Play } from "./play";
+import type { Round } from "./round";
 
 /** Read-only snapshot getters for headless scripts (video takes, smoke tests). Game pixels unless noted. */
 export interface PuttApi {
@@ -17,6 +17,10 @@ export interface PuttApi {
   /** Wall hits since the last shot was taken. */
   readonly bounces: number;
   readonly radius: number;
+  /** 1-based number of the hole being played, its par, and how many holes the round has. */
+  readonly hole: number;
+  readonly par: number;
+  readonly holeCount: number;
   /** True once the ball has dropped into the cup. */
   readonly holed: boolean;
   readonly cupX: number;
@@ -34,7 +38,8 @@ declare global {
   }
 }
 
-export function exposePuttApi(getPlay: () => Play, canvas: HTMLCanvasElement, getDebug: () => boolean): void {
+export function exposePuttApi(round: Round, canvas: HTMLCanvasElement, getDebug: () => boolean): void {
+  const getPlay = () => round.play;
   const client = () => {
     const b = getPlay().ball.pos;
     return viewToClient(b.x, b.y, canvas.getBoundingClientRect());
@@ -50,6 +55,9 @@ export function exposePuttApi(getPlay: () => Play, canvas: HTMLCanvasElement, ge
     get strokes() { return getPlay().strokes; },
     get bounces() { return getPlay().bounces; },
     radius: BALL_RADIUS,
+    get hole() { return round.number; },
+    get par() { return round.hole.par; },
+    holeCount: round.holes.length,
     get holed() { return getPlay().holed; },
     get cupX() { return getPlay().course.cup.x; },
     get cupY() { return getPlay().course.cup.y; },

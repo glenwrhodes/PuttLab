@@ -1,5 +1,5 @@
 // Browser smoke test in headless Chrome: the game loads without page errors, exposes window.putt,
-// and the debug view starts off, turns on with ?debug=1, and toggles with the D key.
+// the debug view starts off, turns on with ?debug=1, and toggles with the D key, and ?hole=N picks the hole.
 // Usage: npm run smoke
 import { withGamePage } from "./lib/game-page.mjs";
 
@@ -11,6 +11,7 @@ const check = (name, ok) => {
 
 await withGamePage("", async (page) => {
   check("window.putt is there, ball on the tee", (await page.evaluate(() => window.putt.strokes)) === 0);
+  check("starts on hole 1, par 3", (await page.evaluate(() => [window.putt.hole, window.putt.par].join())) === "1,3");
   check("debug view starts off", (await page.evaluate(() => window.putt.debug)) === false);
   await page.keyboard.press("d");
   check("D turns it on", (await page.evaluate(() => window.putt.debug)) === true);
@@ -26,6 +27,14 @@ await withGamePage("?debug=1", async (page) => {
   check("?debug=1 starts with it on", (await page.evaluate(() => window.putt.debug)) === true);
   await page.keyboard.press("d");
   check("D still turns it off", (await page.evaluate(() => window.putt.debug)) === false);
+});
+
+await withGamePage("?hole=2", async (page) => {
+  check("?hole=2 starts on hole 2", (await page.evaluate(() => window.putt.hole)) === 2);
+});
+
+await withGamePage("?hole=99", async (page) => {
+  check("?hole=99 falls back to hole 1", (await page.evaluate(() => window.putt.hole)) === 1);
 });
 
 if (checks.some((ok) => !ok) || process.exitCode) {

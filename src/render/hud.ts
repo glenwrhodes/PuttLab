@@ -13,11 +13,11 @@ export function drawPanel(ctx: CanvasRenderingContext2D, x: number, y: number, w
   ctx.fill();
 }
 
-/** Text in a pill. `align` says which side of the pill sits at `x`. */
-function pillText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: "left" | "right"): void {
+/** Text in a pill. `align` says which part of the pill sits at `x`. */
+function pillText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: "left" | "center" | "right"): void {
   ctx.font = `800 24px ${FONT}`;
   const w = ctx.measureText(text).width + 36;
-  const left = align === "left" ? x : x - w;
+  const left = align === "left" ? x : align === "center" ? x - w / 2 : x - w;
   drawPanel(ctx, left, y, w, 44);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -33,12 +33,23 @@ export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: number): voi
   pillText(ctx, `Strokes: ${strokes}`, VIEW_W - 28, 22, "right");
 }
 
+export const holeLabel = (number: number, par: number): string => `Hole ${number} \u00b7 Par ${par}`;
+
+/** Which hole is up, centred at the top. */
+export function drawHoleLabel(ctx: CanvasRenderingContext2D, number: number, par: number): void {
+  pillText(ctx, holeLabel(number, par), VIEW_W / 2, 22, "center");
+}
+
+/** The line under the holed banner saying what a click does. `nextHole` is null after the last hole. */
+export const moveOnPrompt = (nextHole: number | null): string =>
+  nextHole === null ? "Click to play again" : `Click for hole ${nextHole}`;
+
 export function holedMessage(strokes: number): string {
   return strokes === 1 ? "Hole in one!" : `Holed in ${strokes}!`;
 }
 
-/** Centre banner after the ball drops. `t` is seconds since it dropped. */
-export function drawHoledBanner(ctx: CanvasRenderingContext2D, strokes: number, t: number, canRestart: boolean): void {
+/** Centre banner after the ball drops. `t` is seconds since it dropped; `prompt` shows once a click will work. */
+export function drawHoledBanner(ctx: CanvasRenderingContext2D, strokes: number, t: number, prompt: string | null): void {
   const appear = Math.min(1, Math.max(0, (t - 0.2) / 0.25));
   if (appear === 0) return;
   const pop = 0.9 + 0.1 * (1 - (1 - appear) ** 3);
@@ -63,11 +74,11 @@ export function drawHoledBanner(ctx: CanvasRenderingContext2D, strokes: number, 
   ctx.textBaseline = "middle";
   ctx.fillStyle = PALETTE.ink;
   ctx.font = `800 54px ${FONT}`;
-  ctx.fillText(holedMessage(strokes), 0, canRestart ? -14 : 0);
-  if (canRestart) {
+  ctx.fillText(holedMessage(strokes), 0, prompt ? -14 : 0);
+  if (prompt) {
     ctx.font = `700 18px ${FONT}`;
     ctx.fillStyle = PALETTE.inkMuted;
-    ctx.fillText("Click to play again", 0, 36);
+    ctx.fillText(prompt, 0, 36);
   }
   ctx.restore();
 }

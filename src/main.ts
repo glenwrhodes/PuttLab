@@ -1,26 +1,27 @@
-import { PRACTICE } from "./core/holes";
+import { HOLES } from "./core/holes";
 import { PHYSICS_DT } from "./core/physics";
 import type { Vec } from "./core/vec";
 import { fitView } from "./core/viewport";
 import { attachPointer } from "./game/input";
 import { startLoop } from "./game/loop";
-import { Play, RESTART_DELAY } from "./game/play";
 import { exposePuttApi } from "./game/puttApi";
+import { Round, holeFromQuery } from "./game/round";
 import { debugFromQuery } from "./game/trace";
 import { drawDebug } from "./render/debug";
 import { drawAim, drawPowerMeter } from "./render/aim";
 import { drawBall } from "./render/ball";
 import { CourseArt } from "./render/course";
 import { drawFlag } from "./render/cup";
-import { drawHoledBanner, drawStrokes, drawTitle } from "./render/hud";
+import { drawHoleLabel, drawHoledBanner, drawStrokes, drawTitle, moveOnPrompt } from "./render/hud";
 import { drawSlopeArrows } from "./render/slope";
 import { drawOccluders } from "./render/walls";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
 
-const play = new Play(PRACTICE);
-const art = new CourseArt(PRACTICE);
+const round = new Round(HOLES, holeFromQuery(window.location.search, HOLES.length));
+/** Static art for the hole being played; rebuilt when the round moves on. */
+let art = new CourseArt(round.hole);
 let viewScale = 1;
 /** Physics overlay: on with ?debug=1, toggled with D. */
 let debug = debugFromQuery(window.location.search);
@@ -40,6 +41,8 @@ function resize(): void {
 
 function render(): void {
   const t = performance.now() / 1000;
+  const play = round.play;
+  if (art.course !== play.course) art = new CourseArt(play.course);
   const cup = play.course.cup;
   art.drawGround(ctx, viewScale);
   for (const s of play.course.slopes) drawSlopeArrows(ctx, s, play.course.outline, t);
@@ -65,23 +68,27 @@ function render(): void {
   if (debug) drawDebug(ctx, play);
 
   drawTitle(ctx);
+  drawHoleLabel(ctx, round.number, round.hole.par);
   drawStrokes(ctx, play.strokes);
   if (play.pull) drawPowerMeter(ctx, play.aim?.power ?? 0);
-  if (play.holed) drawHoledBanner(ctx, play.strokes, play.holedFor, play.holedFor >= RESTART_DELAY);
+  if (play.holed) {
+    const prompt = round.canMoveOn ? moveOnPrompt(round.isLastHole ? null : round.number + 1) : null;
+    drawHoledBanner(ctx, play.strokes, play.holedFor, prompt);
+  }
 }
 
 attachPointer(canvas, {
-  down: (p) => play.pointerDown(p),
-  move: (p) => play.pointerMove(p),
-  up: (p) => play.pointerUp(p),
-  cancel: () => play.cancelAim(),
+  down: (p) => round.pointerDown(p),
+  move: (p) => round.play.pointerMove(p),
+  up: (p) => round.play.pointerUp(p),
+  cancel: () => round.play.cancelAim(),
 });
 window.addEventListener("keydown", (e) => {
-  if (e.key === "r" || e.key === "R") play.reset();
+  if (e.key === "r" || e.key === "R") round.play.reset();
   if (e.key === "d" || e.key === "D") debug = !debug;
 });
-exposePuttApi(() => play, canvas, () => debug);
+exposePuttApi(round, canvas, () => debug);
 
 window.addEventListener("resize", resize);
 resize();
-startLoop(PHYSICS_DT, (dt) => play.update(dt), render);
+startLoop(PHYSICS_DT, (dt) => round.update(dt), render);
