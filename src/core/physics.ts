@@ -1,5 +1,6 @@
 import { WALL_THICKNESS } from "./course";
 import { type Segment, closestPointOnSegment } from "./geometry";
+import { type Slope, slopeAccelAt } from "./slope";
 import { type Vec, len, scale } from "./vec";
 
 /** All distances are game pixels, all times seconds. */
@@ -30,19 +31,39 @@ export interface Ball {
 
 export const isMoving = (ball: Ball): boolean => ball.vel.x !== 0 || ball.vel.y !== 0;
 
-/** Advance the ball by one fixed step, in place: friction, then movement with wall bounces. Returns wall hits. */
-export function stepBall(ball: Ball, dt: number, walls: readonly Segment[]): number {
-  const speed = len(ball.vel);
-  if (speed === 0) return 0;
+/**
+ * Advance the ball by one fixed step, in place: slope push, rolling resistance, then movement
+ * with wall bounces. Returns wall hits.
+ */
+export function stepBall(ball: Ball, dt: number, walls: readonly Segment[], slopes: readonly Slope[] = []): number {
+  const g = slopeAccelAt(ball.pos, slopes);
+  const onSlope = g.x !== 0 || g.y !== 0;
 
-  const newSpeed = speed - (ROLL_FRICTION + DRAG * speed) * dt;
-  if (newSpeed <= STOP_SPEED) {
+  // A (nearly) still ball stays put unless the slope, minus whatever walls it is resting
+  // against, pushes harder than rolling resistance can hold.
+  if (len(ball.vel) < STOP_SPEED) {
+    const push = onSlope ? unblockedPush(g, contactNormals(ball.pos, walls)) : g;
+    if (len(push) <= ROLL_FRICTION) {
+      ball.vel = { x: 0, y: 0 };
+      return 0;
+    }
+  }
+
+  // Rolling resistance first (it can slow the ball to a halt but never reverse it), then the
+  // slope's push. In that order a ball on a slope is never left with zero velocity unless the
+  // check above decided it can stay put, e.g. at the top of a bounce back uphill.
+  const speed = len(ball.vel);
+  const newSpeed = Math.max(0, speed - (ROLL_FRICTION + DRAG * speed) * dt);
+  if (newSpeed <= STOP_SPEED && !onSlope) {
     ball.vel = { x: 0, y: 0 };
     return 0;
   }
-  ball.vel = scale(ball.vel, newSpeed / speed);
+  const v = speed > 0 ? scale(ball.vel, newSpeed / speed) : { x: 0, y: 0 };
+  ball.vel = { x: v.x + g.x * dt, y: v.y + g.y * dt };
+  if (!isMoving(ball)) return 0;
+  const moveSpeed = len(ball.vel);
 
-  const substeps = Math.max(1, Math.ceil((newSpeed * dt) / MAX_SUBSTEP));
+  const substeps = Math.max(1, Math.ceil((moveSpeed * dt) / MAX_SUBSTEP));
   const h = dt / substeps;
   let hits = 0;
   for (let i = 0; i < substeps; i++) {
@@ -50,6 +71,29 @@ export function stepBall(ball: Ball, dt: number, walls: readonly Segment[]): num
     hits += collideWalls(ball, walls);
   }
   return hits;
+}
+
+/** Outward normals of the walls the ball is touching (resting against) at `pos`. */
+export function contactNormals(pos: Vec, walls: readonly Segment[]): Vec[] {
+  const normals: Vec[] = [];
+  for (const w of walls) {
+    const q = closestPointOnSegment(pos, w.a, w.b);
+    const d = Math.hypot(pos.x - q.x, pos.y - q.y);
+    if (d > 1e-9 && d < CONTACT_DIST + 0.05) normals.push({ x: (pos.x - q.x) / d, y: (pos.y - q.y) / d });
+  }
+  return normals;
+}
+
+/** The part of a push that walls don't block: any component driving into a touching wall is removed. */
+export function unblockedPush(push: Vec, normals: readonly Vec[]): Vec {
+  let p = { ...push };
+  for (let pass = 0; pass < 2; pass++) {
+    for (const n of normals) {
+      const into = p.x * n.x + p.y * n.y;
+      if (into < 0) p = { x: p.x - n.x * into, y: p.y - n.y * into };
+    }
+  }
+  return p;
 }
 
 /**

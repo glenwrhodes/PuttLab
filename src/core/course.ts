@@ -1,4 +1,5 @@
 import { type Segment, polygonSegments } from "./geometry";
+import type { Slope } from "./slope";
 import type { Vec } from "./vec";
 
 /** Wall thickness in game pixels. Polygon edges are the wall centre lines. */
@@ -14,6 +15,8 @@ export interface Course {
   tee: Vec;
   /** Centre of the hole. */
   cup: Vec;
+  /** Tilted areas of green. */
+  slopes: Slope[];
 }
 
 /** Every wall centre line in the course, for collision. */

@@ -1,6 +1,7 @@
 // Takes one real shot in headless Chrome with the mouse, using window.putt to find the ball.
-// Saves shots/putt-aim.png, putt-rolling.png, putt-stopped.png and checks the ball rolled
-// the opposite way to the pull and came to rest on the canvas.
+// Saves shots/putt-aim.png, putt-rolling.png, putt-stopped.png, plus putt-trace.png (the straight
+// aim line dashed against the real path), and checks the ball set off the opposite way to the pull
+// and came to rest on the canvas.
 // Usage: npm run try:putt -- [pullX] [pullY]   (pull offset from the ball in CSS px, default -150 60)
 import { mkdirSync } from "node:fs";
 import { withGamePage } from "./lib/game-page.mjs";
@@ -45,6 +46,41 @@ await withGamePage("", async (page) => {
   await canvas.screenshot({ path: "shots/putt-stopped.png" });
 
   const path = await pathDone;
+
+  // Trace frame: the straight line the shot was aimed along (dashed) against the path it really
+  // took (solid), drawn on a temporary overlay above the game canvas.
+  await page.evaluate(
+    ({ path, start, pull }) => {
+      const game = document.getElementById("game");
+      const r = game.getBoundingClientRect();
+      const o = document.createElement("canvas");
+      o.id = "trace-overlay";
+      o.width = r.width;
+      o.height = r.height;
+      Object.assign(o.style, { position: "fixed", left: `${r.left}px`, top: `${r.top}px`, pointerEvents: "none" });
+      document.body.appendChild(o);
+      const g = o.getContext("2d");
+      const k = r.width / 1280;
+      const len = Math.hypot(pull.x, pull.y);
+      g.setLineDash([10, 9]);
+      g.lineWidth = 3;
+      g.strokeStyle = "rgba(255, 255, 255, 0.95)";
+      g.beginPath();
+      g.moveTo(start.x * k, start.y * k);
+      g.lineTo((start.x - (pull.x / len) * 1500) * k, (start.y - (pull.y / len) * 1500) * k);
+      g.stroke();
+      g.setLineDash([]);
+      g.strokeStyle = "rgba(230, 90, 120, 0.9)";
+      g.lineWidth = 3;
+      g.beginPath();
+      path.forEach(([x, y], i) => (i === 0 ? g.moveTo(x * k, y * k) : g.lineTo(x * k, y * k)));
+      g.stroke();
+    },
+    { path, start: { x: start.x, y: start.y }, pull: { x: pullX, y: pullY } },
+  );
+  await canvas.screenshot({ path: "shots/putt-trace.png" });
+  await page.evaluate(() => document.getElementById("trace-overlay").remove());
+
   const every = Math.max(1, Math.floor(path.length / 12));
   const fmt = (p) => `(${p.x.toFixed(0)}, ${p.y.toFixed(0)})`;
   console.log(`path    ${path.filter((_, i) => i % every === 0).map(([x, y]) => `${x},${y}`).join("  ")}`);

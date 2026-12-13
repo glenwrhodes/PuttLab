@@ -11,6 +11,7 @@ import { drawBall } from "./render/ball";
 import { CourseArt } from "./render/course";
 import { drawFlag } from "./render/cup";
 import { drawHoledBanner, drawStrokes, drawTitle } from "./render/hud";
+import { drawSlopeArrows } from "./render/slope";
 import { drawOccluders } from "./render/walls";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -36,7 +37,9 @@ function resize(): void {
 function render(): void {
   const t = performance.now() / 1000;
   const cup = play.course.cup;
-  art.draw(ctx, viewScale);
+  art.drawGround(ctx, viewScale);
+  for (const s of play.course.slopes) drawSlopeArrows(ctx, s, play.course.outline, t);
+  art.drawWalls(ctx, viewScale);
 
   let ballPos: Vec;
   let ballSize = 1;

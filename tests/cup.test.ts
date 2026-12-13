@@ -12,7 +12,7 @@ const DT = 1 / 120;
 /** Roll the ball across the cup (no walls). Returns whether it dropped, and its velocity once clear of the cup. */
 function rollAcross(ball: Ball): { holed: boolean; vel: { x: number; y: number } } {
   for (let i = 0; i < 1000; i++) {
-    if (stepHole(ball, [], cup, DT).holed) return { holed: true, vel: ball.vel };
+    if (stepHole(ball, [], [], cup, DT).holed) return { holed: true, vel: ball.vel };
     if (ball.pos.x > cup.x + CUP_RADIUS + 15) return { holed: false, vel: ball.vel };
   }
   throw new Error("ball stopped before clearing the cup");
@@ -29,7 +29,7 @@ describe("cup", () => {
 
   it("drops a ball that dies on the edge of the hole", () => {
     const ball = { pos: { x: cup.x - CUP_RADIUS + 1, y: cup.y }, vel: { x: 0, y: 0 } };
-    expect(stepHole(ball, [], cup, DT).holed).toBe(true);
+    expect(stepHole(ball, [], [], cup, DT).holed).toBe(true);
   });
 
   it("lets a fast ball skim straight over the middle", () => {

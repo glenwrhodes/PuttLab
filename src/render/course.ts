@@ -5,6 +5,7 @@ import { mix } from "./color";
 import { drawCupHole } from "./cup";
 import { type Facet, facetMesh } from "./facets";
 import { PALETTE } from "./palette";
+import { drawSlopeShading } from "./slope";
 import { type WallPiece, drawWallShadows, drawWalls, wallPieces } from "./walls";
 
 function tracePolygon(ctx: CanvasRenderingContext2D, poly: readonly Vec[]): void {
@@ -32,14 +33,17 @@ function drawFacets(ctx: CanvasRenderingContext2D, facets: readonly Facet[], dar
 }
 
 /**
- * Everything about a course that never moves, drawn once into an offscreen canvas at the
- * current pixel scale and blitted each frame. Rebuilt only when the scale changes.
+ * Everything about a course that never moves, drawn once into two offscreen canvases at the
+ * current pixel scale and blitted each frame: the ground (backdrop, grass, slopes, cup), then the
+ * walls with their shadows. Anything animated on the ground (slope chevrons) goes in between.
+ * Rebuilt only when the scale changes.
  */
 export class CourseArt {
   readonly pieces: WallPiece[];
   private readonly backdrop: Facet[];
   private readonly grass: Facet[];
-  private layer: HTMLCanvasElement | null = null;
+  private ground: HTMLCanvasElement | null = null;
+  private walls: HTMLCanvasElement | null = null;
   private layerScale = 0;
 
   constructor(readonly course: Course, seed = 7) {
@@ -52,36 +56,51 @@ export class CourseArt {
     this.grass = facetMesh({ x: x0, y: y0, w: Math.max(...xs) + 10 - x0, h: Math.max(...ys) + 10 - y0, cell: 58, seed, bump: 16 });
   }
 
-  draw(ctx: CanvasRenderingContext2D, scale: number): void {
-    if (!this.layer || this.layerScale !== scale) this.build(scale);
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.layer!, 0, 0);
-    ctx.restore();
+  drawGround(ctx: CanvasRenderingContext2D, scale: number): void {
+    if (!this.ground || this.layerScale !== scale) this.build(scale);
+    blit(ctx, this.ground!);
+  }
+
+  drawWalls(ctx: CanvasRenderingContext2D, scale: number): void {
+    if (!this.walls || this.layerScale !== scale) this.build(scale);
+    blit(ctx, this.walls!);
   }
 
   private build(scale: number): void {
     const w = Math.round(VIEW_W * scale);
     const h = Math.round(VIEW_H * scale);
-    const layer = document.createElement("canvas");
-    layer.width = w;
-    layer.height = h;
-    const ctx = layer.getContext("2d")!;
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    const [ground, g] = makeLayer(w, h, scale);
+    drawFacets(g, this.backdrop, PALETTE.backdropDark, PALETTE.backdropLight);
+    g.save();
+    tracePolygon(g, this.course.outline);
+    g.clip();
+    drawFacets(g, this.grass, PALETTE.grassDark, PALETTE.grassLight);
+    g.restore();
+    for (const s of this.course.slopes) drawSlopeShading(g, s, this.course.outline);
+    drawCupHole(g, this.course.cup);
 
-    drawFacets(ctx, this.backdrop, PALETTE.backdropDark, PALETTE.backdropLight);
+    const [walls, wctx] = makeLayer(w, h, scale);
+    drawWallShadows(wctx, this.pieces, w, h, scale);
+    drawWalls(wctx, this.pieces);
 
-    ctx.save();
-    tracePolygon(ctx, this.course.outline);
-    ctx.clip();
-    drawFacets(ctx, this.grass, PALETTE.grassDark, PALETTE.grassLight);
-    ctx.restore();
-
-    drawCupHole(ctx, this.course.cup);
-    drawWallShadows(ctx, this.pieces, w, h, scale);
-    drawWalls(ctx, this.pieces);
-
-    this.layer = layer;
+    this.ground = ground;
+    this.walls = walls;
     this.layerScale = scale;
   }
+}
+
+function makeLayer(w: number, h: number, scale: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d")!;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  return [c, ctx];
+}
+
+function blit(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement): void {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(layer, 0, 0);
+  ctx.restore();
 }

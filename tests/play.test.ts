@@ -68,9 +68,9 @@ describe("Play", () => {
     const play = new Play(PRACTICE);
     const cup = PRACTICE.cup;
     const settle = () => { for (let i = 0; i < 600 && (play.ball.vel.x || play.ball.vel.y); i++) play.update(1 / 120); };
-    play.ball.pos = { x: cup.x - 150, y: cup.y };
+    play.ball.pos = { x: cup.x - 70, y: cup.y }; // flat green between the slope and the cup
     play.pointerDown(play.ball.pos);
-    play.pointerUp({ x: play.ball.pos.x - 40, y: cup.y }); // too soft: stops short
+    play.pointerUp({ x: play.ball.pos.x - 22, y: cup.y }); // too soft: stops short
     settle();
     expect(play.holed).toBe(false);
     expect(play.ball.pos.x).toBeLessThan(cup.x - 16);

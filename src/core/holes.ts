@@ -25,4 +25,6 @@ export const PRACTICE: Course = {
   ],
   tee: { x: 280, y: 355 },
   cup: { x: 980, y: 355 },
+  // A strip between the block and the cup, tilting down towards the bottom wall.
+  slopes: [{ x: 730, y: 100, w: 170, h: 510, dir: { x: 0, y: 1 }, strength: 320 }],
 };

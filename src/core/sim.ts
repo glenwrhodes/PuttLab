@@ -2,11 +2,18 @@ import { type Course, courseSegments } from "./course";
 import { cupStep } from "./cup";
 import type { Segment } from "./geometry";
 import { type Ball, PHYSICS_DT, isMoving, stepBall } from "./physics";
+import type { Slope } from "./slope";
 import { type Vec, dist, len } from "./vec";
 
-/** One fixed physics step of a hole: walls, then the cup. Shared by the game and by simulations. */
-export function stepHole(ball: Ball, walls: readonly Segment[], cup: Vec, dt: number): { hits: number; holed: boolean } {
-  const hits = stepBall(ball, dt, walls);
+/** One fixed physics step of a hole: slopes and walls, then the cup. Shared by the game and by simulations. */
+export function stepHole(
+  ball: Ball,
+  walls: readonly Segment[],
+  slopes: readonly Slope[],
+  cup: Vec,
+  dt: number,
+): { hits: number; holed: boolean } {
+  const hits = stepBall(ball, dt, walls, slopes);
   return { hits, holed: cupStep(ball, cup, dt) };
 }
 
@@ -36,7 +43,7 @@ export function simulateShot(
   let closestToCup = dist(ball.pos, course.cup);
   let speedAtClosest = len(ball.vel);
   while (time < maxTime) {
-    const { hits, holed } = stepHole(ball, walls, course.cup, PHYSICS_DT);
+    const { hits, holed } = stepHole(ball, walls, course.slopes, course.cup, PHYSICS_DT);
     time += PHYSICS_DT;
     bounces += hits;
     const d = dist(ball.pos, course.cup);
