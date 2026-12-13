@@ -47,6 +47,11 @@ export interface PuttApi {
   readonly teeClientY: number;
   readonly cupClientX: number;
   readonly cupClientY: number;
+  /** Outline corners of the hole on screen, in order: game px, and client px for page.mouse. Fresh frozen copies. */
+  readonly corners: readonly Readonly<Vec>[];
+  readonly cornersClient: readonly Readonly<Vec>[];
+  /** The editor's warnings for the hole being edited (checkHole's messages); empty when fine or not editing. */
+  readonly problems: readonly string[];
 }
 
 /** What the API reads from: the round, plus the bits of screen state main.ts owns. */
@@ -59,6 +64,8 @@ export interface PuttSource {
   mode(): "play" | "edit";
   /** The hole drawn on screen (the editor's copy while editing). */
   shownHole(): Hole;
+  /** The editor's current problem messages; empty outside the editor. */
+  problems(): string[];
 }
 
 declare global {
@@ -102,6 +109,9 @@ export function exposePuttApi(src: PuttSource): void {
     get teeClientY() { return toClient(src.shownHole().tee).y; },
     get cupClientX() { return toClient(src.shownHole().cup).x; },
     get cupClientY() { return toClient(src.shownHole().cup).y; },
+    get corners() { return Object.freeze(src.shownHole().outline.map((c) => Object.freeze({ x: c.x, y: c.y }))); },
+    get cornersClient() { return Object.freeze(src.shownHole().outline.map((c) => Object.freeze(toClient(c)))); },
+    get problems() { return Object.freeze([...src.problems()]); },
   });
   Object.defineProperty(window, "putt", { value: api, writable: false, configurable: false });
 }

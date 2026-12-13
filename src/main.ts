@@ -2,8 +2,8 @@ import type { Course } from "./core/course";
 import { HOLES, type Hole } from "./core/holes";
 import { PHYSICS_DT } from "./core/physics";
 import type { Vec } from "./core/vec";
-import { fitView } from "./core/viewport";
-import { Editor, editFromQuery } from "./editor/editor";
+import { clientToView, fitView } from "./core/viewport";
+import { Editor, cornerHandle, editFromQuery } from "./editor/editor";
 import { attachPointer } from "./game/input";
 import { startLoop } from "./game/loop";
 import { SCORECARD_DELAY } from "./game/play";
@@ -15,7 +15,16 @@ import { drawAim, drawPowerMeter } from "./render/aim";
 import { drawBall } from "./render/ball";
 import { CourseArt } from "./render/course";
 import { drawFlag } from "./render/cup";
-import { drawEditorHud, drawGrid, drawHandle, drawTeeMarker, handleState } from "./render/editor";
+import {
+  drawCorner,
+  drawEditorHud,
+  drawGrid,
+  drawHandle,
+  drawOutlineWarning,
+  drawProblems,
+  drawTeeMarker,
+  handleState,
+} from "./render/editor";
 import { drawHoleLabel, drawHoledBanner, drawStrokes, drawTitle, holedMessage, moveOnPrompt } from "./render/hud";
 import { drawFinalScreen, finalLayout, inBox } from "./render/final";
 import { drawScorecard } from "./render/scorecard";
@@ -95,9 +104,12 @@ function renderEditor(ed: Editor, t: number): void {
   if (teeInFront) drawFlag(ctx, hole.cup, t);
   drawTeeMarker(ctx, hole.tee);
   if (!teeInFront) drawFlag(ctx, hole.cup, t);
-  drawHandle(ctx, hole.tee, handleState("tee", ed.dragging, ed.hover));
-  drawHandle(ctx, hole.cup, handleState("cup", ed.dragging, ed.hover));
-  drawEditorHud(ctx, round.number);
+  if (ed.isBad("green")) drawOutlineWarning(ctx, hole.outline);
+  hole.outline.forEach((c, i) => drawCorner(ctx, c, handleState(cornerHandle(i), ed.dragging, ed.hover)));
+  drawHandle(ctx, hole.tee, handleState("tee", ed.dragging, ed.hover), ed.isBad("tee"));
+  drawHandle(ctx, hole.cup, handleState("cup", ed.dragging, ed.hover), ed.isBad("cup"));
+  drawEditorHud(ctx, round.number, ed.problems.length === 0);
+  drawProblems(ctx, ed.problems);
   canvas.style.cursor = ed.dragging ? "grabbing" : ed.hover ? "grab" : "";
 }
 
@@ -172,6 +184,16 @@ attachPointer(canvas, {
     else round.play.cancelAim();
   },
 });
+// Editor-only mouse gestures: double-click an edge to add a corner, right-click a corner to remove it.
+const eventToView = (e: MouseEvent): Vec => clientToView(e.clientX, e.clientY, canvas.getBoundingClientRect());
+canvas.addEventListener("dblclick", (e) => {
+  if (mode === "edit") editor?.addCornerAt(eventToView(e));
+});
+canvas.addEventListener("contextmenu", (e) => {
+  if (mode !== "edit") return;
+  e.preventDefault(); // no browser menu over the editor
+  editor?.removeCornerAt(eventToView(e));
+});
 window.addEventListener("keydown", (e) => {
   if (e.key === "e" || e.key === "E") {
     if (mode === "edit") closeEditor();
@@ -199,6 +221,7 @@ exposePuttApi({
   roundOver: finalShown,
   mode: () => mode,
   shownHole,
+  problems: () => (mode === "edit" && editor ? editor.problems.map((p) => p.message) : []),
 });
 
 if (editFromQuery(window.location.search)) openEditor();

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { Editor, GRID, HANDLE_RADIUS, editFromQuery, snap, snapPoint } from "../src/editor/editor";
-import { GATE } from "../src/core/holes";
+import { CORNER_RADIUS, Editor, GRID, HANDLE_RADIUS, cornerHandle, cornerIndex, editFromQuery, snap, snapPoint } from "../src/editor/editor";
+import { WALL_THICKNESS } from "../src/core/course";
+import { GATE, HOLES, PRACTICE } from "../src/core/holes";
+import { problemsBox } from "../src/render/editor";
 import { VIEW_H, VIEW_W } from "../src/core/viewport";
 
 /** Press on a handle, drag by (dx, dy) in a few steps, let go. */
@@ -92,11 +94,109 @@ describe("Editor", () => {
     expect(ed.dragging).toBeNull();
   });
 
+  it("warns the moment the cup lands on the neck wall, and clears when it's dragged off", () => {
+    const ed = new Editor(GATE);
+    expect(ed.problems).toEqual([]);
+    ed.pointerDown(GATE.cup);
+    ed.pointerMove({ x: 640, y: 340 });
+    expect(ed.isBad("cup")).toBe(true);
+    expect(ed.problems.map((p) => p.message)).toEqual(["The cup is too close to a wall."]);
+    ed.pointerMove({ x: 400, y: 400 }); // off the wall into the left room
+    expect(ed.problems).toEqual([]);
+    expect(ed.isBad("cup")).toBe(false);
+  });
+
   it("highlights the handle under the pointer, but not while dragging the other one", () => {
     const ed = new Editor(GATE);
     ed.pointerMove(GATE.tee);
     expect(ed.hover).toBe("tee");
     ed.pointerMove({ x: 640, y: 370 });
     expect(ed.hover).toBeNull();
+  });
+});
+
+describe("problems panel", () => {
+  it("one warning sits below the lowest wall of every hole, so it never covers the green or a corner", () => {
+    const lowestWall = Math.max(...HOLES.flatMap((h) => h.outline.map((p) => p.y))) + WALL_THICKNESS / 2;
+    const box = problemsBox(1, 400);
+    expect(box.y).toBeGreaterThan(lowestWall);
+    expect(box.y + box.h).toBeLessThanOrEqual(VIEW_H);
+  });
+});
+
+describe("outline corners", () => {
+  // PRACTICE's outline: 8 corners, starting (200,100) → (1080,100) along the top.
+  it("names corner handles by outline index", () => {
+    expect(cornerHandle(3)).toBe("corner-3");
+    expect(cornerIndex("corner-3")).toBe(3);
+    expect(cornerIndex("tee")).toBeNull();
+  });
+
+  it("drags a corner, snapped to the grid, and leaves the others alone", () => {
+    const ed = new Editor(PRACTICE);
+    expect(ed.handleAt({ x: 203, y: 104 })).toBe("corner-0");
+    drag(ed, { x: 200, y: 100 }, -43, 22);
+    expect(ed.hole.outline[0]).toEqual({ x: 160, y: 120 });
+    expect(ed.hole.outline.slice(1)).toEqual(PRACTICE.outline.slice(1));
+  });
+
+  it("only picks up a corner within its smaller reach, and prefers the tee or cup when they overlap", () => {
+    const ed = new Editor(PRACTICE);
+    expect(ed.handleAt({ x: 200 + CORNER_RADIUS + 1, y: 100 })).toBeNull();
+    const crowded = new Editor({ ...PRACTICE, tee: { x: 214, y: 112 } });
+    expect(crowded.handleAt({ x: 200, y: 100 })).toBe("tee");
+  });
+
+  it("Escape puts a dragged corner back", () => {
+    const ed = new Editor(PRACTICE);
+    ed.pointerDown({ x: 1160, y: 180 });
+    ed.pointerMove({ x: 1240, y: 60 });
+    expect(ed.hole.outline[2]).toEqual({ x: 1240, y: 60 });
+    ed.cancelDrag();
+    expect(ed.hole.outline[2]).toEqual({ x: 1160, y: 180 });
+  });
+
+  it("double-click on an edge adds a corner there, snapped, in the right place in the outline", () => {
+    const ed = new Editor(PRACTICE);
+    expect(ed.addCornerAt({ x: 643, y: 106 })).toBe(true);
+    expect(ed.hole.outline).toHaveLength(9);
+    expect(ed.hole.outline[1]).toEqual({ x: 640, y: 100 });
+    expect(ed.hole.outline[2]).toEqual({ x: 1080, y: 100 });
+    expect(ed.problems).toEqual([]); // a corner on a straight edge changes nothing
+  });
+
+  it("double-click away from any edge, or right on a corner, adds nothing", () => {
+    const ed = new Editor(PRACTICE);
+    expect(ed.addCornerAt({ x: 640, y: 360 })).toBe(false); // middle of the green
+    expect(ed.addCornerAt({ x: 205, y: 102 })).toBe(false); // that's a corner, not an edge
+    expect(ed.hole.outline).toHaveLength(8);
+  });
+
+  it("right-click on a corner removes it, but never below three corners", () => {
+    const ed = new Editor(PRACTICE);
+    expect(ed.removeCornerAt({ x: 1158, y: 182 })).toBe(true);
+    expect(ed.hole.outline).toHaveLength(7);
+    expect(ed.hole.outline).not.toContainEqual({ x: 1160, y: 180 });
+    expect(ed.removeCornerAt({ x: 640, y: 360 })).toBe(false);
+    const triangle = new Editor({ ...PRACTICE, outline: [{ x: 100, y: 100 }, { x: 1100, y: 100 }, { x: 600, y: 650 }] });
+    expect(triangle.removeCornerAt({ x: 100, y: 100 })).toBe(false);
+    expect(triangle.hole.outline).toHaveLength(3);
+  });
+
+  it("warns when a corner is dragged so the green's edges cross", () => {
+    const ed = new Editor(PRACTICE);
+    ed.pointerDown({ x: 200, y: 100 });
+    ed.pointerMove({ x: 1100, y: 660 }); // past the opposite side: a twisted outline
+    expect(ed.isBad("green")).toBe(true);
+    ed.cancelDrag();
+    expect(ed.isBad("green")).toBe(false);
+  });
+
+  it("warns when the green is pulled in so the cup ends up outside it", () => {
+    const ed = new Editor(PRACTICE); // cup (980, 355)
+    drag(ed, { x: 1160, y: 180 }, -260, 0);
+    drag(ed, { x: 1160, y: 530 }, -260, 0);
+    expect(ed.isBad("cup")).toBe(true);
+    expect(ed.problems.map((p) => p.message)).toContain("The cup is off the green.");
   });
 });

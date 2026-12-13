@@ -1,8 +1,11 @@
 // Drives the level editor in headless Chrome with the real mouse, using only window.putt's handle
 // positions: opens hole 3, presses E, drags the cup into the other room, checks it snapped to the
 // grid, checks Esc puts a dragged tee back, then E back to play (the real hole is untouched) and E
-// again (the edit is still there).
-// Saves shots/edit-open.png, edit-dragging.png and edit-moved.png.
+// again (the edit is still there). Then drops the cup on the neck wall (a warning appears), drags it
+// off (the warning clears), drags a corner, adds one by double-clicking an edge and removes it by
+// right-clicking it.
+// Saves shots/edit-open.png, edit-dragging.png, edit-moved.png, edit-warning.png, edit-clear.png and
+// edit-corner-added.png.
 // Usage: npm run try:edit
 import { mkdirSync } from "node:fs";
 import { withGamePage } from "./lib/game-page.mjs";
@@ -60,6 +63,55 @@ await withGamePage("?hole=3", async (page) => {
   await page.keyboard.press("E");
   const again = await putt();
   check("E again: the editor still has the moved cup", again.mode === "edit" && again.cupX === 360 && again.cupY === 400);
+
+  /** Drag from one game-px point to another with the real mouse. */
+  const dragGame = async (from, to) => {
+    const rect = await page.evaluate(() => document.getElementById("game").getBoundingClientRect().toJSON());
+    const c = (p) => ({ x: rect.left + p.x * scale, y: rect.top + p.y * scale });
+    const a = c(from);
+    const b = c(to);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 10 });
+    await page.mouse.up();
+  };
+
+  // The cup dropped right on the neck wall: a warning, then it clears once the cup is off the wall.
+  check("no warnings to start with", again.problems.length === 0);
+  await dragGame({ x: again.cupX, y: again.cupY }, { x: 640, y: 340 });
+  const onWall = await putt();
+  check(`cup on the neck wall at (${onWall.cupX}, ${onWall.cupY}) is flagged: ${JSON.stringify(onWall.problems)}`,
+    onWall.cupX === 640 && onWall.cupY === 340 && onWall.problems.join() === "The cup is too close to a wall.");
+  await page.mouse.move(10, 700);
+  await canvas.screenshot({ path: "shots/edit-warning.png" });
+  await dragGame({ x: 640, y: 340 }, { x: 900, y: 420 });
+  const offWall = await putt();
+  check("dragged off into the right room, the warning clears", offWall.cupX === 900 && offWall.problems.length === 0);
+  await page.mouse.move(10, 700);
+  await canvas.screenshot({ path: "shots/edit-clear.png" });
+
+  // Corners: drag one, add one with a double-click on an edge, remove it with a right-click.
+  const before = await putt();
+  const n = before.corners.length;
+  const c0 = before.corners[0];
+  const cornerTo = { x: c0.x - 40, y: c0.y - 30 }; // hole 3's corner 0 is (200, 130), so this is (160, 100): on the grid
+  await dragGame(c0, cornerTo);
+  const cornerMoved = await putt();
+  check(`corner 0 dragged from (${c0.x}, ${c0.y}) to (${cornerMoved.corners[0].x}, ${cornerMoved.corners[0].y})`,
+    cornerMoved.corners[0].x === cornerTo.x && cornerMoved.corners[0].y === cornerTo.y && cornerMoved.corners.length === n);
+
+  const [p, q] = [cornerMoved.cornersClient[1], cornerMoved.cornersClient[2]]; // an edge of the left room
+  const edgeMid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+  await page.mouse.dblclick(edgeMid.x, edgeMid.y);
+  const added = await putt();
+  check(`double-click on an edge adds a corner (${n} -> ${added.corners.length})`, added.corners.length === n + 1);
+  await page.mouse.move(10, 700);
+  await canvas.screenshot({ path: "shots/edit-corner-added.png" });
+  const newCorner = added.cornersClient[2];
+  await page.mouse.click(newCorner.x, newCorner.y, { button: "right" });
+  const removed = await putt();
+  check(`right-click on that corner removes it (${added.corners.length} -> ${removed.corners.length})`, removed.corners.length === n);
+  check("still no warnings after all that", removed.problems.length === 0);
 });
 
 if (failed || process.exitCode) {

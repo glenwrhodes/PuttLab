@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkHole } from "../src/core/checkHole";
+import { checkHole, holeProblems } from "../src/core/checkHole";
 import { BUMPERS, BUNKERS, DOWNHILL, FORT, GATE, HAIRPIN, HOLES, type Hole, PRACTICE, SIDE_HILL } from "../src/core/holes";
 import { pointInPolygon } from "../src/core/geometry";
 import { MAX_SHOT_SPEED } from "../src/core/shot";
@@ -169,5 +169,23 @@ describe("checkHole", () => {
     expect(checkHole({ ...ok, par: 0 })).toEqual(["Par must be a whole number from 1 to 9."]);
     expect(checkHole({ ...ok, par: 2.5 })).toEqual(["Par must be a whole number from 1 to 9."]);
     expect(checkHole({ ...ok, outline: ok.outline.slice(0, 2) })).toEqual(["The green needs at least 3 corners."]);
+  });
+
+  it("catches a cup dropped on the gate's neck wall, and says it's about the cup", () => {
+    expect(holeProblems({ ...GATE, cup: { x: 640, y: 340 } })).toEqual([{ subject: "cup", message: "The cup is too close to a wall." }]);
+  });
+
+  it("catches a green whose edges cross, or with two corners on the same spot", () => {
+    const twisted = [...ok.outline];
+    [twisted[1], twisted[2]] = [twisted[2], twisted[1]]; // swap two corners: a bow tie at the top right
+    expect(holeProblems({ ...ok, outline: twisted }).map((p) => p.subject)).toContain("green");
+    expect(checkHole({ ...ok, outline: twisted })).toContain("The green's edges cross each other.");
+    const stacked = [ok.outline[0], ...ok.outline];
+    expect(checkHole({ ...ok, outline: stacked })).toEqual(["Two corners of the green are on top of each other."]);
+  });
+
+  it("tags every problem with what it's about", () => {
+    const subjects = holeProblems({ ...ok, par: 0, tee: { x: 20, y: 20 }, cup: { x: 1078, y: 300 } }).map((p) => p.subject);
+    expect(subjects).toEqual(["par", "tee", "cup"]);
   });
 });

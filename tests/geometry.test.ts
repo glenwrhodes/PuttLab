@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closestPointOnSegment, pointInPolygon, polygonSegments } from "../src/core/geometry";
+import { closestPointOnSegment, pointInPolygon, polygonSegments, polygonSelfCrosses, segmentsCross } from "../src/core/geometry";
 
 const a = { x: 0, y: 0 };
 const b = { x: 10, y: 0 };
@@ -23,5 +23,22 @@ describe("geometry", () => {
     expect(pointInPolygon({ x: 5, y: 15 }, L)).toBe(true);
     expect(pointInPolygon({ x: 15, y: 5 }, L)).toBe(true);
     expect(pointInPolygon({ x: 15, y: 15 }, L)).toBe(false);
+  });
+});
+
+describe("crossing edges", () => {
+  it("spots two segments crossing, but not ones that only touch or miss", () => {
+    expect(segmentsCross({ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }, { x: 10, y: 0 })).toBe(true);
+    expect(segmentsCross({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 })).toBe(false); // share an end
+    expect(segmentsCross({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 5 }, { x: 10, y: 5 })).toBe(false); // parallel
+  });
+
+  it("tells a twisted outline from a real shape, concave ones included", () => {
+    const square = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
+    const bowTie = [{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 10, y: 0 }, { x: 0, y: 10 }];
+    const L = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 20, y: 10 }, { x: 20, y: 20 }, { x: 0, y: 20 }];
+    expect(polygonSelfCrosses(square)).toBe(false);
+    expect(polygonSelfCrosses(L)).toBe(false);
+    expect(polygonSelfCrosses(bowTie)).toBe(true);
   });
 });
