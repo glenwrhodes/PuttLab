@@ -47,9 +47,19 @@ export class Round {
     return this.play.holed && this.play.holedFor >= SCORECARD_DELAY;
   }
 
+  /** True once the last hole is holed: the round is over and the final screen takes over. */
+  get finished(): boolean {
+    return this.isLastHole && this.play.holed;
+  }
+
   /** True once the current hole is holed and the pause is over, so a click moves on. */
   get canMoveOn(): boolean {
     return this.play.holed && this.play.holedFor >= RESTART_DELAY;
+  }
+
+  /** From the final screen's button: a fresh round from hole 1, once the pause is over. */
+  playAgain(): void {
+    if (this.finished && this.canMoveOn) this.next();
   }
 
   /** On to the next hole; after the last one, a fresh round from hole 1. */
@@ -61,9 +71,10 @@ export class Round {
     this.play = new Play(this.hole);
   }
 
+  /** After a hole, a click anywhere moves on; after the last hole only the final screen's button does (playAgain). */
   pointerDown(p: Vec): void {
     if (this.play.holed) {
-      if (this.canMoveOn) this.next();
+      if (this.canMoveOn && !this.finished) this.next();
       return;
     }
     this.play.pointerDown(p);

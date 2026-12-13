@@ -13,8 +13,7 @@ describe("hole label and move-on prompt", () => {
     expect(holeLabel(1, 3)).toBe("Hole 1 \u00b7 Par 3");
   });
 
-  it("names the next hole, or offers a new round after the last", () => {
+  it("names the next hole", () => {
     expect(moveOnPrompt(2)).toBe("Click for hole 2");
-    expect(moveOnPrompt(null)).toBe("Click to play again");
   });
 });

@@ -60,15 +60,38 @@ describe("Round", () => {
     expect(round.number).toBe(1);
   });
 
-  it("starts a fresh round after the last hole", () => {
+  it("is finished once the last hole drops, and a stray click doesn't throw the final screen away", () => {
     const round = new Round(HOLES, 1);
+    expect(round.finished).toBe(false);
     holeIt(round);
-    expect(round.isLastHole).toBe(true);
+    expect(round.finished).toBe(true);
     expect(round.scores).toEqual([null, 1]);
     wait(round, RESTART_DELAY);
     round.pointerDown(round.hole.cup);
+    expect(round.number).toBe(2);
+    expect(round.finished).toBe(true);
+  });
+
+  it("plays again from the final screen: hole 1, clean card, but only after the pause", () => {
+    const round = new Round(HOLES, 1);
+    holeIt(round);
+    round.playAgain(); // too soon
+    expect(round.finished).toBe(true);
+    wait(round, RESTART_DELAY);
+    round.playAgain();
+    expect(round.finished).toBe(false);
     expect(round.number).toBe(1);
     expect(round.scores).toEqual([null, null]);
+    expect(round.play.ball.pos).toEqual(PRACTICE.tee);
+  });
+
+  it("ignores Play again before the round is over", () => {
+    const round = new Round(HOLES);
+    holeIt(round);
+    wait(round, RESTART_DELAY);
+    round.playAgain();
+    expect(round.number).toBe(1);
+    expect(round.play.holed).toBe(true);
   });
 
   it("can start on any hole, clamped to the round", () => {

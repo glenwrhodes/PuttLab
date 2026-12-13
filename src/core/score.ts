@@ -46,3 +46,11 @@ export function scorecard(pars: readonly number[], scores: readonly (number | nu
 
 /** Golf-style score against par: "E" for level, "+2" over, "-1" under. */
 export const toParLabel = (diff: number): string => (diff === 0 ? "E" : diff > 0 ? `+${diff}` : `${diff}`);
+
+/** Score against par in words: "level par", "3 under par", "1 over par". */
+export const parPhrase = (diff: number): string =>
+  diff === 0 ? "level par" : `${Math.abs(diff)} ${diff < 0 ? "under" : "over"} par`;
+
+/** One line for the end of the round: "17 strokes · 11 under par". */
+export const roundSummary = (card: Scorecard): string =>
+  `${card.strokes} ${card.strokes === 1 ? "stroke" : "strokes"} · ${parPhrase(card.toPar)}`;

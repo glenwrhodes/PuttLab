@@ -40,9 +40,8 @@ export function drawHoleLabel(ctx: CanvasRenderingContext2D, number: number, par
   pillText(ctx, holeLabel(number, par), VIEW_W / 2, 22, "center");
 }
 
-/** The line under the holed banner saying what a click does. `nextHole` is null after the last hole. */
-export const moveOnPrompt = (nextHole: number | null): string =>
-  nextHole === null ? "Click to play again" : `Click for hole ${nextHole}`;
+/** The line under the scorecard saying what a click does. */
+export const moveOnPrompt = (nextHole: number): string => `Click for hole ${nextHole}`;
 
 export function holedMessage(strokes: number): string {
   return strokes === 1 ? "Hole in one!" : `Holed in ${strokes}!`;

@@ -21,12 +21,12 @@ export interface CardLayout {
   colX: number[];
 }
 
-/** Where the card and its columns go, centred in the view. Taller when there's a prompt line under the grid. */
-export function cardLayout(holes: number, hasPrompt: boolean): CardLayout {
+/** Where the card and its columns go, centred across the view and on `centerY`. Taller when there's a prompt line under the grid. */
+export function cardLayout(holes: number, hasPrompt: boolean, centerY = VIEW_H / 2): CardLayout {
   const w = PAD * 2 + LABEL_W + holes * COL_W + TOTAL_W;
   const h = TITLE_H + ROWS.length * ROW_H + (hasPrompt ? 64 : PAD);
   const x = Math.round((VIEW_W - w) / 2);
-  const y = Math.round((VIEW_H - h) / 2);
+  const y = Math.round(centerY - h / 2);
   const colX = Array.from({ length: holes }, (_, i) => x + PAD + LABEL_W + i * COL_W + COL_W / 2);
   colX.push(x + PAD + LABEL_W + holes * COL_W + TOTAL_W / 2);
   return { x, y, w, h, gridTop: y + TITLE_H, colX };
@@ -41,6 +41,10 @@ export interface CardView {
   prompt: string | null;
   /** 0..1: fades and pops the card in. */
   appear: number;
+  /** Smaller line at the right of the title row (the round total on the final screen). */
+  subtitle?: string;
+  /** Vertical centre of the card; defaults to the middle of the view. */
+  centerY?: number;
 }
 
 const UNDER = "#c9f1df";
@@ -63,15 +67,16 @@ function scoreChip(ctx: CanvasRenderingContext2D, cx: number, cy: number, toPar:
 /** The scorecard panel: hole numbers, par, strokes and score against par, plus totals. */
 export function drawScorecard(ctx: CanvasRenderingContext2D, card: Scorecard, view: CardView): void {
   if (view.appear <= 0) return;
-  const L = cardLayout(card.columns.length, view.prompt !== null);
+  const L = cardLayout(card.columns.length, view.prompt !== null, view.centerY);
   const k = Math.min(1, view.appear);
   const pop = 0.92 + 0.08 * (1 - (1 - k) ** 3);
 
   ctx.save();
   ctx.globalAlpha = k;
-  ctx.translate(VIEW_W / 2, VIEW_H / 2);
+  const cy = L.y + L.h / 2;
+  ctx.translate(VIEW_W / 2, cy);
   ctx.scale(pop, pop);
-  ctx.translate(-VIEW_W / 2, -VIEW_H / 2);
+  ctx.translate(-VIEW_W / 2, -cy);
 
   // Panel with a soft drop shadow.
   ctx.fillStyle = PALETTE.shadow;
@@ -88,6 +93,13 @@ export function drawScorecard(ctx: CanvasRenderingContext2D, card: Scorecard, vi
   ctx.fillStyle = PALETTE.ink;
   ctx.font = `800 34px ${FONT}`;
   ctx.fillText(view.title, L.x + PAD, L.y + TITLE_H / 2 + 2);
+  if (view.subtitle) {
+    ctx.textAlign = "right";
+    ctx.font = `800 22px ${FONT}`;
+    ctx.fillStyle = PALETTE.inkMuted;
+    ctx.fillText(view.subtitle, L.x + L.w - PAD, L.y + TITLE_H / 2 + 4);
+    ctx.textAlign = "left";
+  }
 
   const gridLeft = L.x + PAD - 12;
   const gridRight = L.x + L.w - PAD + 12;

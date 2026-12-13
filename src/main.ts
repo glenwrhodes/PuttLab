@@ -14,6 +14,7 @@ import { drawBall } from "./render/ball";
 import { CourseArt } from "./render/course";
 import { drawFlag } from "./render/cup";
 import { drawHoleLabel, drawHoledBanner, drawStrokes, drawTitle, holedMessage, moveOnPrompt } from "./render/hud";
+import { drawFinalScreen, finalLayout, inBox } from "./render/final";
 import { drawScorecard } from "./render/scorecard";
 import { drawSlopeArrows } from "./render/slope";
 import { drawOccluders } from "./render/walls";
@@ -34,6 +35,11 @@ let tabHeld = false;
 let cardFor = 0;
 /** The card is up after each hole (once the banner has had its moment) and whenever Tab is held. */
 const cardShown = (): boolean => tabHeld || round.cardDue;
+/** After the last hole the final screen replaces the card: total, Play again, copyright. */
+const finalShown = (): boolean => round.finished && round.cardDue;
+/** Last pointer position in game pixels, for the Play again button's hover. */
+let pointer: Vec = { x: -1, y: -1 };
+const overPlayAgain = (): boolean => finalShown() && inBox(pointer, finalLayout().button);
 
 /** Seconds the ball takes to slide to the cup centre and sink. */
 const DROP_TIME = 0.18;
@@ -81,9 +87,11 @@ function render(): void {
   drawStrokes(ctx, play.strokes);
   if (play.pull) drawPowerMeter(ctx, play.aim?.power ?? 0);
   if (play.holed) drawHoledBanner(ctx, play.strokes, play.holedFor, SCORECARD_DELAY);
-  if (cardShown()) {
+  if (finalShown()) {
+    drawFinalScreen(ctx, round.card, { appear: cardFor / 0.3, hover: overPlayAgain(), ready: round.canMoveOn });
+  } else if (cardShown()) {
     // After a hole the card keeps room for its prompt from the start, so it doesn't jump when the prompt appears.
-    const prompt = play.holed ? (round.canMoveOn ? moveOnPrompt(round.isLastHole ? null : round.number + 1) : "") : null;
+    const prompt = play.holed ? (round.canMoveOn ? moveOnPrompt(round.number + 1) : "") : null;
     drawScorecard(ctx, round.card, {
       title: play.holed ? holedMessage(play.strokes) : "Scorecard",
       current: round.index,
@@ -91,11 +99,19 @@ function render(): void {
       appear: cardFor / 0.2,
     });
   }
+  canvas.style.cursor = overPlayAgain() && round.canMoveOn ? "pointer" : "";
 }
 
 attachPointer(canvas, {
-  down: (p) => round.pointerDown(p),
-  move: (p) => round.play.pointerMove(p),
+  down: (p) => {
+    pointer = p;
+    if (!finalShown()) round.pointerDown(p);
+    else if (overPlayAgain()) round.playAgain();
+  },
+  move: (p) => {
+    pointer = p;
+    round.play.pointerMove(p);
+  },
   up: (p) => round.play.pointerUp(p),
   cancel: () => round.play.cancelAim(),
 });
@@ -104,14 +120,15 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault(); // keep focus where it is
     tabHeld = true;
   }
-  if (e.key === "r" || e.key === "R") round.play.reset();
+  if ((e.key === "Enter" || e.key === " ") && finalShown()) round.playAgain();
+  if ((e.key === "r" || e.key === "R") && !round.finished) round.play.reset();
   if (e.key === "d" || e.key === "D") debug = !debug;
 });
 window.addEventListener("keyup", (e) => {
   if (e.key === "Tab") tabHeld = false;
 });
 window.addEventListener("blur", () => (tabHeld = false));
-exposePuttApi(round, canvas, () => debug, cardShown);
+exposePuttApi(round, canvas, () => debug, cardShown, finalShown);
 
 window.addEventListener("resize", resize);
 resize();

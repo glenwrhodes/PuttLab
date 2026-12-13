@@ -4,13 +4,18 @@
 // whose neighbours also drop, so mouse rounding can't make it miss.
 // Saves shots/hole<N>-start.png, hole<N>-holed.png (the banner) and hole<N>-card.png (the scorecard with its
 // prompt) for each hole, and checks the card keeps every score so far.
-// Usage: npm run play:hole -- [first hole] [last hole]   (defaults 1, and last = first)
+// After hole 9 it checks the final screen (shots/final.png): a stray click does nothing, and the Play again
+// button (or Enter, with --enter) starts a fresh round on hole 1.
+// Usage: npm run play:hole -- [first hole] [last hole] [--enter]   (defaults 1, and last = first)
 //   e.g. npm run play:hole -- 1 5   plays holes 1 to 5 in a row
 import { mkdirSync } from "node:fs";
 import { withGamePage } from "./lib/game-page.mjs";
 
-const firstHole = Number(process.argv[2] ?? 1);
-const lastHole = Number(process.argv[3] ?? firstHole);
+const args = process.argv.slice(2);
+const nums = args.filter((a) => !a.startsWith("--")).map(Number);
+const firstHole = nums[0] ?? 1;
+const lastHole = nums[1] ?? firstHole;
+const useEnter = args.includes("--enter");
 let failed = false;
 const check = (name, ok) => {
   if (!ok) failed = true;
@@ -88,11 +93,36 @@ await withGamePage(`?hole=${firstHole}`, async (page, server) => {
     check(`scorecard up with ${holed.strokes} on hole ${number}, earlier holes kept`, card.scorecard && kept);
     await canvas.screenshot({ path: `shots/hole${number}-card.png` });
 
-    await page.mouse.click(10, 10);
-    await page.waitForTimeout(300);
-    const next = await putt();
-    const want = number === HOLES.length ? 1 : number + 1;
-    check(`click moves on to hole ${want}, ball on its tee`, next.hole === want && !next.scorecard && !next.holed && next.strokes === 0 && next.x === HOLES[want - 1].tee.x);
+    if (number === HOLES.length) {
+      check("the final screen is up", card.roundOver);
+      await canvas.screenshot({ path: "shots/final.png" });
+      await page.mouse.click(10, 10);
+      await page.waitForTimeout(200);
+      check("a click away from the button leaves it up", (await putt()).roundOver);
+      if (useEnter) await page.keyboard.press("Enter");
+      else {
+        const { finalLayout } = await server.ssrLoadModule("/src/render/final.ts");
+        const { viewToClient } = await server.ssrLoadModule("/src/core/viewport.ts");
+        const b = finalLayout().button;
+        const rect = await page.evaluate(() => document.getElementById("game").getBoundingClientRect().toJSON());
+        const c = viewToClient(b.x + b.w / 2, b.y + b.h / 2, rect);
+        await page.mouse.move(c.x, c.y);
+        await page.waitForTimeout(100);
+        check("the pointer turns to a hand over Play again", (await page.evaluate(() => document.getElementById("game").style.cursor)) === "pointer");
+        await canvas.screenshot({ path: "shots/final-hover.png" });
+        await page.mouse.click(c.x, c.y);
+      }
+      await page.waitForTimeout(300);
+      const fresh = await putt();
+      check(`${useEnter ? "Enter" : "Play again"} starts a fresh round on hole 1 with an empty card`,
+        !fresh.roundOver && fresh.hole === 1 && fresh.strokes === 0 && fresh.scores.every((x) => x === null) && fresh.x === HOLES[0].tee.x);
+    } else {
+      await page.mouse.click(10, 10);
+      await page.waitForTimeout(300);
+      const next = await putt();
+      const want = number + 1;
+      check(`click moves on to hole ${want}, ball on its tee`, next.hole === want && !next.scorecard && !next.holed && next.strokes === 0 && next.x === HOLES[want - 1].tee.x);
+    }
   }
 });
 
