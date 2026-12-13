@@ -119,9 +119,10 @@ export const GATE: Hole = {
 /**
  * Hole 4, the hairpin: a tongue of wall splits the green into two arms joined on the right. Too
  * far to go round in one, so bank off the far wall into the top arm, then putt back to the cup.
+ * Par 4: no ace is possible, and the putt back along the top arm is a long one.
  */
 export const HAIRPIN: Hole = {
-  par: 3,
+  par: 4,
   outline: [
     { x: 200, y: 110 },
     { x: 1080, y: 110 },
@@ -187,5 +188,177 @@ export const BUMPERS: Hole = {
   sand: [],
 };
 
+/**
+ * Hole 6, downhill: the green falls away towards the cup, and past the slope two tilted halves
+ * funnel the ball onto the cup's line. A soft straight putt can drop; a firm one runs past to the back wall.
+ */
+export const DOWNHILL: Hole = {
+  par: 2,
+  outline: [
+    { x: 190, y: 200 },
+    { x: 1090, y: 200 },
+    { x: 1140, y: 250 },
+    { x: 1140, y: 490 },
+    { x: 1090, y: 540 },
+    { x: 190, y: 540 },
+    { x: 140, y: 490 },
+    { x: 140, y: 250 },
+  ],
+  blocks: [],
+  tee: { x: 240, y: 300 },
+  cup: { x: 1000, y: 370 },
+  slopes: [
+    { x: 380, y: 200, w: 320, h: 340, dir: { x: 1, y: 0 }, strength: 260 },
+    { x: 760, y: 200, w: 380, h: 160, dir: { x: 0, y: 1 }, strength: 200 },
+    { x: 760, y: 380, w: 380, h: 160, dir: { x: 0, y: -1 }, strength: 200 },
+  ],
+  sand: [],
+};
+
+/**
+ * Hole 7, bunkers: a crescent of sand wraps the front of the cup and a trap waits behind it.
+ * The only clean ways in are from straight above or below.
+ */
+export const BUNKERS: Hole = {
+  par: 3,
+  outline: [
+    { x: 200, y: 130 },
+    { x: 1080, y: 130 },
+    { x: 1140, y: 190 },
+    { x: 1140, y: 550 },
+    { x: 1080, y: 610 },
+    { x: 200, y: 610 },
+    { x: 140, y: 550 },
+    { x: 140, y: 190 },
+  ],
+  blocks: [],
+  tee: { x: 240, y: 370 },
+  cup: { x: 900, y: 370 },
+  slopes: [],
+  sand: [
+    [
+      { x: 820, y: 542 },
+      { x: 775, y: 513 },
+      { x: 740, y: 472 },
+      { x: 718, y: 423 },
+      { x: 710, y: 370 },
+      { x: 718, y: 317 },
+      { x: 740, y: 268 },
+      { x: 775, y: 227 },
+      { x: 820, y: 198 },
+      { x: 875, y: 316 },
+      { x: 856, y: 329 },
+      { x: 844, y: 348 },
+      { x: 840, y: 370 },
+      { x: 844, y: 392 },
+      { x: 856, y: 411 },
+      { x: 875, y: 424 },
+    ],
+    [
+      { x: 1113, y: 370 },
+      { x: 1096, y: 430 },
+      { x: 1065, y: 470 },
+      { x: 1034, y: 432 },
+      { x: 1017, y: 370 },
+      { x: 1033, y: 306 },
+      { x: 1065, y: 267 },
+      { x: 1096, y: 310 },
+    ],
+  ],
+};
+
+/**
+ * Hole 8, side hill: the whole middle of the green tilts towards the bottom wall, where a trap
+ * collects anything left low. Aim above the cup and let the hill bring it down.
+ */
+export const SIDE_HILL: Hole = {
+  par: 3,
+  outline: [
+    { x: 200, y: 150 },
+    { x: 1080, y: 150 },
+    { x: 1140, y: 210 },
+    { x: 1140, y: 530 },
+    { x: 1080, y: 590 },
+    { x: 200, y: 590 },
+    { x: 140, y: 530 },
+    { x: 140, y: 210 },
+  ],
+  blocks: [],
+  tee: { x: 230, y: 470 },
+  cup: { x: 1050, y: 260 },
+  slopes: [
+    { x: 320, y: 150, w: 640, h: 440, dir: { x: 0, y: 1 }, strength: 240 },
+  ],
+  sand: [
+    [
+      { x: 950, y: 535 },
+      { x: 906, y: 559 },
+      { x: 830, y: 575 },
+      { x: 752, y: 560 },
+      { x: 710, y: 535 },
+      { x: 749, y: 509 },
+      { x: 830, y: 494 },
+      { x: 906, y: 511 },
+    ],
+  ],
+};
+
+/**
+ * Hole 9, the fort: the cup sits inside a U of wall that opens away from the tee. Get past the
+ * side hill and the sand to the back of the green, then putt in through the opening.
+ */
+export const FORT: Hole = {
+  par: 4,
+  outline: [
+    { x: 200, y: 110 },
+    { x: 1080, y: 110 },
+    { x: 1140, y: 170 },
+    { x: 1140, y: 570 },
+    { x: 1080, y: 630 },
+    { x: 200, y: 630 },
+    { x: 140, y: 570 },
+    { x: 140, y: 170 },
+  ],
+  blocks: [
+    [
+      { x: 760, y: 250 },
+      { x: 1000, y: 250 },
+      { x: 1000, y: 290 },
+      { x: 800, y: 290 },
+      { x: 800, y: 450 },
+      { x: 1000, y: 450 },
+      { x: 1000, y: 490 },
+      { x: 760, y: 490 },
+    ],
+  ],
+  tee: { x: 240, y: 370 },
+  cup: { x: 880, y: 370 },
+  slopes: [
+    { x: 420, y: 110, w: 220, h: 520, dir: { x: 0, y: 1 }, strength: 220 },
+  ],
+  sand: [
+    [
+      { x: 670, y: 572 },
+      { x: 630, y: 595 },
+      { x: 560, y: 610 },
+      { x: 488, y: 595 },
+      { x: 450, y: 572 },
+      { x: 486, y: 548 },
+      { x: 560, y: 533 },
+      { x: 630, y: 549 },
+    ],
+    [
+      { x: 1089, y: 558 },
+      { x: 1073, y: 577 },
+      { x: 1045, y: 590 },
+      { x: 1016, y: 578 },
+      { x: 1001, y: 558 },
+      { x: 1015, y: 538 },
+      { x: 1045, y: 526 },
+      { x: 1073, y: 539 },
+    ],
+  ],
+};
+
 /** The round, in order. */
-export const HOLES: readonly Hole[] = [PRACTICE, DOGLEG, GATE, HAIRPIN, BUMPERS];
+export const HOLES: readonly Hole[] = [PRACTICE, DOGLEG, GATE, HAIRPIN, BUMPERS, DOWNHILL, BUNKERS, SIDE_HILL, FORT];

@@ -1,7 +1,9 @@
 // Finds a two-shot route that holes a hole, using the real game physics (loaded through Vite).
 // Shot 1 is searched over a grid of angles and powers; shot 2 is a straight putt at the cup from
 // wherever shot 1 stops. Only routes whose shot 1 still works when nudged ±1° and ±0.03 power are
-// listed, so the route isn't a knife edge. Paste one into tests/holes.test.ts as the hole's par route.
+// listed, so the route isn't a knife edge. Paste one into tests/parRoutes.ts as the hole's par route.
+// It also reports what the par rule needs: whether a straight shot at the cup can ace the hole (needed
+// for par 2), and how many grid shots ace it at all (must be none for par 4).
 // Usage: npm run find:route -- <hole number>   (1-based, default 1)
 import { createServer } from "vite";
 
@@ -50,7 +52,14 @@ try {
       if (robust) found.push({ shots: second ? [{ angle, power: pw }, second] : [{ angle, power: pw }] });
     }
   }
+  const straight = angleTo(hole.tee, hole.cup);
+  const straightAces = [];
+  for (let power = 0.05; power <= 1.0001; power += 0.01) if (shoot(hole.tee, straight, power).holed) straightAces.push(power.toFixed(2));
+  let gridAces = 0;
+  for (let angle = -180; angle < 180; angle += 1) for (let power = 0.1; power <= 1.0001; power += 0.05) if (shoot(hole.tee, angle, power).holed) gridAces++;
   console.log(`Hole ${number} (par ${hole.par}): ${found.length} robust routes.`);
+  console.log(`  straight shot aces at power: ${straightAces.length ? straightAces.join(" ") : "none"}`);
+  console.log(`  aces on a 1 degree x 0.05 power grid: ${gridAces}`);
   for (const r of found.slice(0, 12)) console.log(JSON.stringify(r.shots));
 } finally {
   await server.close();

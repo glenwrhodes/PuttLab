@@ -59,10 +59,15 @@ export function drawWalls(ctx: CanvasRenderingContext2D, pieces: readonly WallPi
   for (const piece of pieces) paint(ctx, piece, 0, h, PALETTE.wallRim);
   for (const piece of pieces) paint(ctx, piece, 0, h, PALETTE.wallTop, WALL_THICKNESS - 3);
   // One lit low-poly facet on each block top: the triangle nearest the light catches a little more of it.
+  // Clipped to the block, so on a concave block (a U, an L) it can't spill across the open part.
   for (const piece of pieces) {
     if (piece.kind !== "block" || piece.poly.length < 3) continue;
     const [p0, p1] = piece.poly;
     const pl = piece.poly[piece.poly.length - 1];
+    ctx.save();
+    ctx.beginPath();
+    trace(ctx, piece, 0, h);
+    ctx.clip();
     ctx.fillStyle = PALETTE.wallTopLit;
     ctx.beginPath();
     ctx.moveTo(p0.x, p0.y + h);
@@ -70,6 +75,7 @@ export function drawWalls(ctx: CanvasRenderingContext2D, pieces: readonly WallPi
     ctx.lineTo(pl.x, pl.y + h);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
   }
 }
 
