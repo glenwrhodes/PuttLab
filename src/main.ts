@@ -4,6 +4,7 @@ import { PHYSICS_DT } from "./core/physics";
 import type { Vec } from "./core/vec";
 import { clientToView, fitView } from "./core/viewport";
 import { Editor, bigEnough, cornerHandle, editFromQuery, sameItem, shapeFor } from "./editor/editor";
+import { MAX_FILE_CHARS, draftKey, holeFileName, parseHole, serializeHole } from "./editor/holeFile";
 import { attachPointer } from "./game/input";
 import { startLoop } from "./game/loop";
 import { Play, RESTART_DELAY, SCORECARD_DELAY } from "./game/play";
@@ -17,8 +18,14 @@ import { CourseArt } from "./render/course";
 import { drawFlag } from "./render/cup";
 import {
   CANT_TEST,
+  type FileAction,
+  TOAST_TIME,
+  type ToastKind,
   drawCorner,
   drawEditorHud,
+  drawFileButtons,
+  drawToast,
+  fileButtonAt,
   drawGrid,
   drawHandle,
   drawItemOutline,
@@ -58,8 +65,18 @@ const editors = new Map<number, Editor>();
 let editor: Editor | null = null;
 /** The edited hole being test-played; never touches the round or its scores. */
 let testPlay: Play | null = null;
-/** When P was last refused because the hole has problems (s, performance clock), for a short notice. */
-let cantTestAt = -Infinity;
+/** A short message under the editor's top bar: what it says, how it looks, when it went up (s). */
+let toast: { text: string; kind: ToastKind; at: number } | null = null;
+/** When Reset was first clicked (s); a second click within RESET_CONFIRM seconds throws the edits away. */
+let resetArmedAt = -Infinity;
+const RESET_CONFIRM = 3;
+/** The hole object last written to each hole's localStorage draft, so a draft is only written when it changes. */
+const savedDrafts = new Map<number, Hole>();
+
+const now = (): number => performance.now() / 1000;
+const showToast = (text: string, kind: ToastKind): void => {
+  toast = { text, kind, at: now() };
+};
 
 /** Tab is held down: show the scorecard over the hole. */
 let tabHeld = false;
@@ -80,12 +97,127 @@ const activePlay = (): Play => (mode === "test" && testPlay ? testPlay : round.p
 /** Seconds the ball takes to slide to the cup centre and sink. */
 const DROP_TIME = 0.18;
 
+/** The saved draft of hole N, if there is a readable one. A draft that no longer reads is thrown away. */
+function loadDraft(holeNumber: number): Hole | null {
+  try {
+    const text = localStorage.getItem(draftKey(holeNumber));
+    if (text === null) return null;
+    const parsed = parseHole(text);
+    if (parsed.ok) return parsed.hole;
+    localStorage.removeItem(draftKey(holeNumber));
+  } catch {
+    // Storage blocked (private mode, file://): edits just aren't kept between visits.
+  }
+  return null;
+}
+
+function saveDraft(holeNumber: number, hole: Hole): void {
+  try {
+    localStorage.setItem(draftKey(holeNumber), serializeHole(hole));
+  } catch {
+    // Full or blocked: keep editing; the draft just isn't saved.
+  }
+}
+
+function clearDraft(holeNumber: number): void {
+  try {
+    localStorage.removeItem(draftKey(holeNumber));
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+/** After any edit, write the hole being edited to its draft (once per change). */
+function keepDraft(): void {
+  if (!editor || savedDrafts.get(round.index) === editor.hole) return;
+  saveDraft(round.number, editor.hole);
+  savedDrafts.set(round.index, editor.hole);
+}
+
 function openEditor(): void {
   round.play.cancelAim();
   tabHeld = false;
-  editor = editors.get(round.index) ?? new Editor(round.hole);
-  editors.set(round.index, editor);
+  let ed = editors.get(round.index);
+  if (!ed) {
+    const draft = loadDraft(round.number);
+    ed = new Editor(draft ?? round.hole);
+    savedDrafts.set(round.index, ed.hole);
+    if (draft) showToast(`Restored your saved edits to hole ${round.number}`, "info");
+  }
+  editors.set(round.index, ed);
+  editor = ed;
   mode = "edit";
+}
+
+/** Export: download the hole being edited as a JSON file. */
+function exportHole(ed: Editor): void {
+  const name = holeFileName(round.number);
+  const url = URL.createObjectURL(new Blob([serializeHole(ed.hole)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Exported ${name}`, "ok");
+}
+
+/** One hidden file picker for Import, made on first use. */
+let filePicker: HTMLInputElement | null = null;
+
+/** Import: pick a JSON file; a good one replaces the hole being edited, a bad one changes nothing and says why. */
+function importHole(): void {
+  if (!filePicker) {
+    filePicker = document.createElement("input");
+    filePicker.type = "file";
+    filePicker.accept = ".json,application/json";
+    filePicker.style.display = "none";
+    document.body.append(filePicker);
+    filePicker.addEventListener("change", async () => {
+      const file = filePicker?.files?.[0];
+      if (filePicker) filePicker.value = ""; // so the same file can be picked again
+      if (!file || !editor) return;
+      if (file.size > MAX_FILE_CHARS * 4) {
+        showToast("That file is far too big to be a hole.", "error");
+        return;
+      }
+      let text: string;
+      try {
+        text = await file.text();
+      } catch {
+        showToast("That file couldn't be read.", "error");
+        return;
+      }
+      const parsed = parseHole(text);
+      if (!parsed.ok) {
+        showToast(parsed.error, "error");
+        return;
+      }
+      editor.replaceHole(parsed.hole);
+      showToast(`Imported ${file.name}`, "ok");
+    });
+  }
+  filePicker.click();
+}
+
+/** Reset: the first click asks, a second click within a few seconds goes back to the original hole and drops the draft. */
+function resetHole(ed: Editor): void {
+  if (now() - resetArmedAt < RESET_CONFIRM) {
+    resetArmedAt = -Infinity;
+    ed.replaceHole(round.hole);
+    clearDraft(round.number);
+    savedDrafts.set(round.index, ed.hole);
+    showToast(`Hole ${round.number} is back to the original`, "ok");
+  } else {
+    resetArmedAt = now();
+    showToast("Click Reset again to throw away your edits", "info");
+  }
+}
+
+function fileAction(action: FileAction, ed: Editor): void {
+  if (action !== "reset") resetArmedAt = -Infinity;
+  if (action === "export") exportHole(ed);
+  else if (action === "import") importHole();
+  else resetHole(ed);
 }
 
 function closeEditor(): void {
@@ -98,7 +230,7 @@ function startTest(): void {
   if (!editor) return;
   editor.cancelDrag();
   if (editor.problems.length > 0) {
-    cantTestAt = performance.now() / 1000;
+    showToast(CANT_TEST, "error");
     return;
   }
   testPlay = new Play(editor.hole);
@@ -155,15 +287,16 @@ function renderEditor(ed: Editor, t: number): void {
   hole.outline.forEach((c, i) => drawCorner(ctx, c, handleState(cornerHandle(i), ed.dragging, ed.hover)));
   drawHandle(ctx, hole.tee, handleState("tee", ed.dragging, ed.hover), ed.isBad("tee"));
   drawHandle(ctx, hole.cup, handleState("cup", ed.dragging, ed.hover), ed.isBad("cup"));
-  const refused = t - cantTestAt < 2.5 && ed.problems.length > 0;
-  drawEditorHud(ctx, round.number, ed.tool, ed.problems.length === 0, refused ? CANT_TEST : null);
+  drawEditorHud(ctx, round.number, ed.tool, ed.problems.length === 0);
   drawToolbar(ctx, ed.tool);
+  drawFileButtons(ctx, t - resetArmedAt < RESET_CONFIRM);
   drawParControl(ctx, hole.par);
   drawProblems(ctx, ed.problems);
+  if (toast) drawToast(ctx, toast.text, toast.kind, t - toast.at);
   canvas.style.cursor =
     ed.dragging || ed.movingItem ? "grabbing"
     : ed.drawing ? "crosshair"
-    : toolAt(pointer) || parButtonAt(pointer) ? "pointer"
+    : toolAt(pointer) || parButtonAt(pointer) || fileButtonAt(pointer) ? "pointer"
     : ed.hover ? "grab"
     : ed.hoverItem ? "move"
     : "";
@@ -238,12 +371,14 @@ function render(): void {
 attachPointer(canvas, {
   down: (p) => {
     pointer = p;
-    if (mode === "edit") {
+    if (mode === "edit" && editor) {
       const tool = toolAt(p);
       const par = parButtonAt(p);
-      if (tool) editor?.setTool(tool);
-      else if (par) editor?.changePar(par);
-      else editor?.pointerDown(p);
+      const file = fileButtonAt(p);
+      if (tool) editor.setTool(tool);
+      else if (par) editor.changePar(par);
+      else if (file) fileAction(file, editor);
+      else editor.pointerDown(p);
     } else if (mode === "test" && testPlay) {
       if (!testPlay.holed) testPlay.pointerDown(p);
       else if (testPlay.holedFor >= RESTART_DELAY) testPlay.reset();
@@ -285,6 +420,17 @@ const ARROWS: Record<string, Vec> = {
 
 function editorKey(e: KeyboardEvent, ed: Editor): void {
   const k = e.key;
+  if (e.ctrlKey || e.metaKey) {
+    // Ctrl+S / Ctrl+O instead of the browser's save page / open file.
+    if (k === "s" || k === "S") {
+      e.preventDefault();
+      fileAction("export", ed);
+    } else if (k === "o" || k === "O") {
+      e.preventDefault();
+      fileAction("import", ed);
+    }
+    return;
+  }
   if (k === "p" || k === "P") startTest();
   else if (k === "b" || k === "B") ed.setTool("block");
   else if (k === "s" || k === "S") ed.setTool("sand");
@@ -341,6 +487,7 @@ exposePuttApi({
   shownHole,
   problems: () => (mode === "edit" && editor ? editor.problems.map((p) => p.message) : []),
   editor: () => (mode === "edit" ? editor : null),
+  toast: () => (toast && now() - toast.at < TOAST_TIME ? toast.text : null),
 });
 
 if (editFromQuery(window.location.search)) openEditor();
@@ -351,6 +498,7 @@ startLoop(
   (dt) => {
     if (mode === "play") round.update(dt);
     else if (mode === "test") testPlay?.update(dt);
+    if (mode === "edit") keepDraft();
     cardFor = cardShown() ? cardFor + dt : 0;
   },
   render,

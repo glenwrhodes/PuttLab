@@ -25,7 +25,7 @@ import {
 } from "../src/editor/editor";
 import { WALL_THICKNESS } from "../src/core/course";
 import { GATE, HOLES, PRACTICE } from "../src/core/holes";
-import { arrowFor, parButtonAt, parLayout, problemsBox, toolAt, toolbarLayout } from "../src/render/editor";
+import { arrowFor, fileButtonAt, fileLayout, parButtonAt, parLayout, problemsBox, toolAt, toolbarLayout } from "../src/render/editor";
 import { VIEW_H, VIEW_W } from "../src/core/viewport";
 
 /** Press on a handle, drag by (dx, dy) in a few steps, let go. */
@@ -139,12 +139,16 @@ describe("Editor", () => {
 });
 
 describe("editor top bar", () => {
-  it("tools, the middle notice spot and the par control sit side by side without overlapping", () => {
+  it("tools, file buttons and the par control sit side by side without overlapping", () => {
     const t = toolbarLayout();
+    const f = fileLayout();
     const par = parLayout();
     expect(t.sand.x).toBeGreaterThan(t.block.x + t.block.w);
     expect(t.slope.x).toBeGreaterThan(t.sand.x + t.sand.w);
-    expect(par.minus.x).toBeGreaterThan(t.slope.x + t.slope.w + 300); // room for the centred pill or notice
+    expect(f.export.x).toBeGreaterThan(t.slope.x + t.slope.w);
+    expect(f.import.x).toBeGreaterThan(f.export.x + f.export.w);
+    expect(f.reset.x).toBeGreaterThan(f.import.x + f.import.w);
+    expect(par.minus.x).toBeGreaterThan(f.reset.x + f.reset.w);
     expect(par.label.x).toBeGreaterThan(par.minus.x + par.minus.w);
     expect(par.plus.x).toBeGreaterThan(par.label.x + par.label.w);
     expect(par.plus.x + par.plus.w).toBeLessThan(1040); // clear of "E: back to play"
@@ -157,6 +161,9 @@ describe("editor top bar", () => {
     expect(parButtonAt({ x: par.minus.x + 5, y: par.minus.y + 5 })).toBe(-1);
     expect(parButtonAt({ x: par.plus.x + 5, y: par.plus.y + 5 })).toBe(1);
     expect(parButtonAt({ x: par.label.x + 20, y: par.label.y + 20 })).toBeNull();
+    const f = fileLayout();
+    expect(fileButtonAt({ x: f.import.x + 10, y: f.import.y + 10 })).toBe("import");
+    expect(fileButtonAt({ x: f.reset.x + f.reset.w + 3, y: f.reset.y + 10 })).toBeNull();
   });
 
   it("labels a slope with an arrow pointing downhill", () => {

@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "description": "Putt Lab: nine-hole pastel mini golf with a level editor. © 2026 Tiny Moosh Games Inc.",
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "start": "vite",
     "dev": "vite",
@@ -20,7 +23,8 @@
     "play:hole": "node scripts/play-hole.mjs",
     "try:edit": "node scripts/try-edit.mjs",
     "try:shapes": "node scripts/try-shapes.mjs",
-    "try:test": "node scripts/try-test.mjs"
+    "try:test": "node scripts/try-test.mjs",
+    "try:file": "node scripts/try-file.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.66.0",

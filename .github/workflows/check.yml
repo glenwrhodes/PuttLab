@@ -1,0 +1,20 @@
+# Type-check, test and build on every push. Putt Lab is a web app, so there is no release step:
+# this only proves each push is sound.
+name: Check
+
+on: push
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run check

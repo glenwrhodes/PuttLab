@@ -69,6 +69,8 @@ export interface PuttApi {
   /** The editor's drawing tool, and the selected shape as "block 0" / "sand 2" / "slope 1"; null outside the editor. */
   readonly tool: Tool | null;
   readonly selected: string | null;
+  /** The editor's message under its top bar ("Exported putt-lab-hole-3.json", an import error...), or null when none is up. */
+  readonly toast: string | null;
   /** Where the canvas is and how big a game px is, in client px: client = canvasLeft + gameX * canvasScale (same for y). */
   readonly canvasLeft: number;
   readonly canvasTop: number;
@@ -91,6 +93,8 @@ export interface PuttSource {
   problems(): string[];
   /** The open editor, or null when playing. */
   editor(): Editor | null;
+  /** The editor's current toast text, or null. */
+  toast(): string | null;
 }
 
 const frozenPolys = (polys: readonly Vec[][]) => Object.freeze(polys.map((p) => Object.freeze(p.map((c) => Object.freeze({ x: c.x, y: c.y })))));
@@ -149,6 +153,7 @@ export function exposePuttApi(src: PuttSource): void {
       const s = src.editor()?.selected;
       return s ? `${s.kind} ${s.index}` : null;
     },
+    get toast() { return src.toast(); },
     get canvasLeft() { return canvas.getBoundingClientRect().left; },
     get canvasTop() { return canvas.getBoundingClientRect().top; },
     get canvasScale() { return canvas.getBoundingClientRect().width / VIEW_W; },

@@ -146,6 +146,17 @@ export class Editor {
     this.hole = cloneHole(source);
   }
 
+  /** Import or Reset: edit this hole instead (a copy), dropping any drag, drawing, selection or hover. */
+  replaceHole(source: Hole): void {
+    this.hole = cloneHole(source);
+    this.dragging = null;
+    this.hover = null;
+    this.hoverItem = null;
+    this.selected = null;
+    this.drawing = null;
+    this.moving = null;
+  }
+
   /** What checkHole says about the hole as it stands now (worked out once per change). */
   get problems(): Problem[] {
     if (this.problemsFor !== this.hole) {

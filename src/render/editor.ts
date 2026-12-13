@@ -104,7 +104,7 @@ export const handleState = (id: HandleId, dragging: HandleId | null, hover: Hand
 /** Two lines of how-to along the foot of the screen; the first names the current tool. */
 export const hintLines = (tool: Tool): [string, string] => [
   `Drag on the green: draw ${tool === "block" ? "a block" : tool === "sand" ? "a sand trap" : "a slope"}  ·  Drag a shape, the tee, the cup or a corner to move it  ·  Delete: remove it  ·  P: test play`,
-  "Double-click an edge / right-click a corner: add / remove a corner  ·  B S L: block, sand, slope  ·  Arrows, [ ]: slope direction, strength",
+  "Double-click an edge / right-click a corner: add / remove a corner  ·  B S L: tools  ·  Arrows, [ ]: slope  ·  Ctrl+S / Ctrl+O: export / import",
 ];
 const HINT_H = 50;
 /** The foot panel (hint or problems) ends this far up from the bottom of the view. */
@@ -112,13 +112,11 @@ const FOOT_GAP = 12;
 const HINT_Y = VIEW_H - FOOT_GAP - HINT_H;
 
 /**
- * Editor HUD: mode on the left, which hole in the middle (or a short red notice there), how to get
- * back on the right, and a hint along the bottom (left out while the problems panel has that spot).
+ * Editor HUD: the hole being edited on the left, how to get back on the right, and a hint along the
+ * bottom (left out while the problems panel has that spot). Tools, file buttons and par sit between.
  */
-export function drawEditorHud(ctx: CanvasRenderingContext2D, holeNumber: number, tool: Tool, hint = true, notice: string | null = null): void {
-  pillText(ctx, "Editor", 28, 22, "left");
-  if (notice) drawNotice(ctx, notice);
-  else pillText(ctx, `Editing hole ${holeNumber}`, VIEW_W / 2, 22, "center");
+export function drawEditorHud(ctx: CanvasRenderingContext2D, holeNumber: number, tool: Tool, hint = true): void {
+  pillText(ctx, `Hole ${holeNumber}`, 28, 22, "left");
   pillText(ctx, "E: back to play", VIEW_W - 28, 22, "right");
   if (!hint) return;
 
@@ -239,29 +237,82 @@ export function drawTestAgain(ctx: CanvasRenderingContext2D): void {
   pillText(ctx, "Click to putt it again", VIEW_W / 2, VIEW_H / 2 + 84, "center");
 }
 
-/** Said in the top bar for a moment when P is pressed while the hole has problems (short: it sits between the tools and par). */
+/** Said in a toast when P is pressed while the hole has problems. */
 export const CANT_TEST = "Fix the warnings first";
 
-/** A red-edged pill centred at the top, in the "Editing hole N" spot, for a short notice. */
-function drawNotice(ctx: CanvasRenderingContext2D, text: string): void {
-  ctx.font = `800 22px ${FONT}`;
+/** How long a toast stays up (s), fading out over its last half second. */
+export const TOAST_TIME = 2.5;
+
+export type ToastKind = "ok" | "error" | "info";
+
+/**
+ * A short message in a pill just under the top bar, fading out: green-edged for success, red for a
+ * problem, plain for information. It may sit over a green's top wall for its moment on screen.
+ */
+export function drawToast(ctx: CanvasRenderingContext2D, text: string, kind: ToastKind, age: number): void {
+  if (age < 0 || age >= TOAST_TIME) return;
+  const alpha = Math.min(1, (TOAST_TIME - age) / 0.5);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = `800 20px ${FONT}`;
   const w = ctx.measureText(text).width + 36;
   const x = (VIEW_W - w) / 2;
-  ctx.fillStyle = PALETTE.shadowSoft;
+  const y = 76;
+  ctx.fillStyle = PALETTE.shadow;
   ctx.beginPath();
-  ctx.roundRect(x + 3, 26, w, 44, 22);
+  ctx.roundRect(x + 3, y + 4, w, 40, 20);
   ctx.fill();
-  ctx.fillStyle = WARN_PANEL;
-  ctx.strokeStyle = WARN;
+  ctx.fillStyle = kind === "error" ? WARN_PANEL : kind === "ok" ? "#eefaf2" : PALETTE.banner;
+  ctx.strokeStyle = kind === "error" ? WARN : kind === "ok" ? "#3fa36b" : "rgba(61, 90, 84, 0.25)";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(x, 22, w, 44, 22);
+  ctx.roundRect(x, y, w, 40, 20);
   ctx.fill();
   ctx.stroke();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#9b2c26";
-  ctx.fillText(text, VIEW_W / 2, 45);
+  ctx.fillStyle = kind === "error" ? "#9b2c26" : kind === "ok" ? "#22663f" : PALETTE.ink;
+  ctx.fillText(text, VIEW_W / 2, y + 21);
+  ctx.restore();
+}
+
+export type FileAction = "export" | "import" | "reset";
+const FILE_ACTIONS = ["export", "import", "reset"] as const;
+const FILE_LABEL: Record<FileAction, string> = { export: "Export", import: "Import", reset: "Reset" };
+
+/** Export, Import and Reset, in the middle of the top bar between the tools and par. */
+export function fileLayout(): Record<FileAction, Box> {
+  return {
+    export: { x: 500, y: 24, w: 92, h: 40 },
+    import: { x: 600, y: 24, w: 92, h: 40 },
+    reset: { x: 700, y: 24, w: 92, h: 40 },
+  };
+}
+
+/** Which file button (if any) is under `p`. */
+export function fileButtonAt(p: Vec): FileAction | null {
+  const L = fileLayout();
+  return FILE_ACTIONS.find((a) => inBox(p, L[a])) ?? null;
+}
+
+/** The file buttons; Reset turns red while it is waiting for the second click that confirms it. */
+export function drawFileButtons(ctx: CanvasRenderingContext2D, resetArmed: boolean): void {
+  const L = fileLayout();
+  for (const a of FILE_ACTIONS) {
+    const b = L[a];
+    const armed = a === "reset" && resetArmed;
+    if (armed) {
+      ctx.fillStyle = WARN;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, b.h / 2);
+      ctx.fill();
+    } else drawPanel(ctx, b.x, b.y, b.w, b.h);
+    ctx.font = `800 18px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = armed ? "#ffffff" : PALETTE.ink;
+    ctx.fillText(FILE_LABEL[a], b.x + b.w / 2, b.y + b.h / 2 + 1);
+  }
 }
 
 /** Block, Sand and Slope buttons, each with a little swatch; the current tool is filled dark. */
