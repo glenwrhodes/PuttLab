@@ -1,20 +1,36 @@
 import { VIEW_H, VIEW_W } from "../core/viewport";
 import { FONT, PALETTE } from "./palette";
 
-export function drawTitle(ctx: CanvasRenderingContext2D): void {
-  ctx.font = `800 28px ${FONT}`;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
+/** Rounded white panel with a soft shadow, behind HUD text. */
+export function drawPanel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r = h / 2): void {
+  ctx.fillStyle = PALETTE.shadowSoft;
+  ctx.beginPath();
+  ctx.roundRect(x + 3, y + 4, w, h, r);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.panel;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fill();
+}
+
+/** Text in a pill. `align` says which side of the pill sits at `x`. */
+function pillText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: "left" | "right"): void {
+  ctx.font = `800 24px ${FONT}`;
+  const w = ctx.measureText(text).width + 36;
+  const left = align === "left" ? x : x - w;
+  drawPanel(ctx, left, y, w, 44);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
   ctx.fillStyle = PALETTE.ink;
-  ctx.fillText("Putt Lab", 32, 26);
+  ctx.fillText(text, left + w / 2, y + 23);
+}
+
+export function drawTitle(ctx: CanvasRenderingContext2D): void {
+  pillText(ctx, "Putt Lab", 28, 22, "left");
 }
 
 export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: number): void {
-  ctx.font = `800 28px ${FONT}`;
-  ctx.textAlign = "right";
-  ctx.textBaseline = "top";
-  ctx.fillStyle = PALETTE.ink;
-  ctx.fillText(`Strokes: ${strokes}`, VIEW_W - 32, 26);
+  pillText(ctx, `Strokes: ${strokes}`, VIEW_W - 28, 22, "right");
 }
 
 export function holedMessage(strokes: number): string {

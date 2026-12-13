@@ -1,5 +1,6 @@
 import { PRACTICE } from "./core/holes";
 import { PHYSICS_DT } from "./core/physics";
+import type { Vec } from "./core/vec";
 import { fitView } from "./core/viewport";
 import { attachPointer } from "./game/input";
 import { startLoop } from "./game/loop";
@@ -7,14 +8,17 @@ import { Play, RESTART_DELAY } from "./game/play";
 import { exposePuttApi } from "./game/puttApi";
 import { drawAim, drawPowerMeter } from "./render/aim";
 import { drawBall } from "./render/ball";
-import { drawCourse } from "./render/course";
-import { drawCupHole, drawFlag } from "./render/cup";
+import { CourseArt } from "./render/course";
+import { drawFlag } from "./render/cup";
 import { drawHoledBanner, drawStrokes, drawTitle } from "./render/hud";
+import { drawOccluders } from "./render/walls";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
 
 const play = new Play(PRACTICE);
+const art = new CourseArt(PRACTICE);
+let viewScale = 1;
 
 /** Seconds the ball takes to slide to the cup centre and sink. */
 const DROP_TIME = 0.18;
@@ -25,26 +29,35 @@ function resize(): void {
   canvas.style.height = `${fit.cssH}px`;
   canvas.width = fit.pixelW;
   canvas.height = fit.pixelH;
+  viewScale = fit.scale;
   ctx.setTransform(fit.scale, 0, 0, fit.scale, 0, 0);
 }
 
 function render(): void {
+  const t = performance.now() / 1000;
   const cup = play.course.cup;
-  drawCourse(ctx, play.course);
-  drawCupHole(ctx, cup);
+  art.draw(ctx, viewScale);
+
+  let ballPos: Vec;
+  let ballSize = 1;
+  if (play.holed) {
+    const k = Math.min(1, play.holedFor / DROP_TIME);
+    ballPos = { x: play.dropFrom.x + (cup.x - play.dropFrom.x) * k, y: play.dropFrom.y + (cup.y - play.dropFrom.y) * k };
+    ballSize = 1 - 0.45 * k;
+  } else {
+    ballPos = play.ball.pos;
+    if (play.pull) drawAim(ctx, ballPos, play.pull, play.aim);
+  }
+
+  // Whichever is further south (nearer the viewer) is drawn last.
+  const ballInFront = !play.holed && ballPos.y > cup.y;
+  if (ballInFront) drawFlag(ctx, cup, t);
+  drawBall(ctx, ballPos, ballSize);
+  if (!play.holed) drawOccluders(ctx, art.pieces, ballPos);
+  if (!ballInFront) drawFlag(ctx, cup, t);
+
   drawTitle(ctx);
   drawStrokes(ctx, play.strokes);
-
-  if (play.holed) {
-    const t = Math.min(1, play.holedFor / DROP_TIME);
-    const p = { x: play.dropFrom.x + (cup.x - play.dropFrom.x) * t, y: play.dropFrom.y + (cup.y - play.dropFrom.y) * t };
-    drawBall(ctx, p, 1 - 0.45 * t);
-  } else {
-    if (play.pull) drawAim(ctx, play.ball.pos, play.pull, play.aim);
-    drawBall(ctx, play.ball.pos);
-  }
-  drawFlag(ctx, cup);
-
   if (play.pull) drawPowerMeter(ctx, play.aim?.power ?? 0);
   if (play.holed) drawHoledBanner(ctx, play.strokes, play.holedFor, play.holedFor >= RESTART_DELAY);
 }

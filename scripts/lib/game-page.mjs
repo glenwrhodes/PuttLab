@@ -10,7 +10,9 @@ export async function withGamePage(query, fn) {
   const url = server.resolvedUrls.local[0] + (query ?? "").replace(/^\//, "");
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    // PUTT_DPR=2 renders like a high-DPI screen (screenshots come out 2560x1440).
+    const deviceScaleFactor = Number(process.env.PUTT_DPR ?? 1);
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));

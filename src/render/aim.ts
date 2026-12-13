@@ -2,6 +2,7 @@ import { BALL_RADIUS } from "../core/physics";
 import type { Aim } from "../core/shot";
 import type { Vec } from "../core/vec";
 import { VIEW_H } from "../core/viewport";
+import { drawPanel } from "./hud";
 import { FONT, PALETTE } from "./palette";
 
 /** Faint line from the ball to the finger, plus a dotted line showing where the shot goes. */
@@ -29,11 +30,12 @@ export function drawAim(ctx: CanvasRenderingContext2D, ball: Vec, pull: Vec, aim
 
 /** Power meter in the bottom-left corner while aiming. */
 export function drawPowerMeter(ctx: CanvasRenderingContext2D, power: number): void {
-  const x = 40;
-  const y = VIEW_H - 58;
+  const x = 46;
+  const y = VIEW_H - 48;
   const w = 260;
-  const h = 20;
+  const h = 18;
 
+  drawPanel(ctx, x - 18, y - 34, w + 36, h + 48, 20);
   ctx.font = `800 16px ${FONT}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "bottom";
