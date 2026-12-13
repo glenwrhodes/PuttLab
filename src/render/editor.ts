@@ -1,4 +1,5 @@
 import type { Problem } from "../core/checkHole";
+import type { Slope } from "../core/slope";
 import { BALL_RADIUS } from "../core/physics";
 import type { Vec } from "../core/vec";
 import { VIEW_H, VIEW_W } from "../core/viewport";
@@ -102,8 +103,8 @@ export const handleState = (id: HandleId, dragging: HandleId | null, hover: Hand
 
 /** Two lines of how-to along the foot of the screen; the first names the current tool. */
 export const hintLines = (tool: Tool): [string, string] => [
-  `Drag on the green: draw ${tool === "block" ? "a block" : "a sand trap"}  ·  Drag a shape, the tee, the cup or a corner to move it  ·  Delete: remove the selected shape`,
-  "Double-click an edge: add a corner  ·  Right-click a corner: remove it  ·  B / S: block or sand  ·  Esc: undo a drag",
+  `Drag on the green: draw ${tool === "block" ? "a block" : tool === "sand" ? "a sand trap" : "a slope"}  ·  Drag a shape, the tee, the cup or a corner to move it  ·  Delete: remove it  ·  P: test play`,
+  "Double-click an edge / right-click a corner: add / remove a corner  ·  B S L: block, sand, slope  ·  Arrows, [ ]: slope direction, strength",
 ];
 const HINT_H = 50;
 /** The foot panel (hint or problems) ends this far up from the bottom of the view. */
@@ -111,12 +112,13 @@ const FOOT_GAP = 12;
 const HINT_Y = VIEW_H - FOOT_GAP - HINT_H;
 
 /**
- * Editor HUD: mode on the left, which hole in the middle, how to get back on the right, and a hint
- * along the bottom (left out while the problems panel has that spot).
+ * Editor HUD: mode on the left, which hole in the middle (or a short red notice there), how to get
+ * back on the right, and a hint along the bottom (left out while the problems panel has that spot).
  */
-export function drawEditorHud(ctx: CanvasRenderingContext2D, holeNumber: number, tool: Tool, hint = true): void {
+export function drawEditorHud(ctx: CanvasRenderingContext2D, holeNumber: number, tool: Tool, hint = true, notice: string | null = null): void {
   pillText(ctx, "Editor", 28, 22, "left");
-  pillText(ctx, `Editing hole ${holeNumber}`, VIEW_W / 2, 22, "center");
+  if (notice) drawNotice(ctx, notice);
+  else pillText(ctx, `Editing hole ${holeNumber}`, VIEW_W / 2, 22, "center");
   pillText(ctx, "E: back to play", VIEW_W - 28, 22, "right");
   if (!hint) return;
 
@@ -147,28 +149,125 @@ export interface Box {
   h: number;
 }
 
-/** The two tool buttons, in the top bar just right of the "Editor" pill. */
+const TOOLS = ["block", "sand", "slope"] as const;
+const TOOL_LABEL: Record<Tool, string> = { block: "Block", sand: "Sand", slope: "Slope" };
+
+const inBox = (p: Vec, b: Box): boolean => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+
+/** The three tool buttons, in the top bar just right of the "Editor" pill. */
 export function toolbarLayout(): Record<Tool, Box> {
   return {
-    block: { x: 152, y: 24, w: 108, h: 40 },
-    sand: { x: 268, y: 24, w: 108, h: 40 },
+    block: { x: 152, y: 24, w: 104, h: 40 },
+    sand: { x: 262, y: 24, w: 104, h: 40 },
+    slope: { x: 372, y: 24, w: 108, h: 40 },
   };
 }
 
 /** Which tool button (if any) is under `p`. */
 export function toolAt(p: Vec): Tool | null {
   const t = toolbarLayout();
-  for (const tool of ["block", "sand"] as const) {
-    const b = t[tool];
-    if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return tool;
-  }
-  return null;
+  return TOOLS.find((tool) => inBox(p, t[tool])) ?? null;
 }
 
-/** Block and Sand buttons, each with a little swatch; the current tool is filled dark. */
+/** Par − and + buttons either side of the "Par N" label, left of the "E: back to play" pill. */
+export function parLayout(): { minus: Box; label: Box; plus: Box } {
+  return {
+    minus: { x: 816, y: 24, w: 40, h: 40 },
+    label: { x: 862, y: 22, w: 104, h: 44 },
+    plus: { x: 972, y: 24, w: 40, h: 40 },
+  };
+}
+
+/** -1 or +1 if `p` is on a par button, else null. */
+export function parButtonAt(p: Vec): -1 | 1 | null {
+  const L = parLayout();
+  return inBox(p, L.minus) ? -1 : inBox(p, L.plus) ? 1 : null;
+}
+
+/** Par for the hole being edited, with round − and + buttons. */
+export function drawParControl(ctx: CanvasRenderingContext2D, par: number): void {
+  const L = parLayout();
+  drawPanel(ctx, L.label.x, L.label.y, L.label.w, L.label.h);
+  ctx.font = `800 24px ${FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = PALETTE.ink;
+  ctx.fillText(`Par ${par}`, L.label.x + L.label.w / 2, L.label.y + 23);
+  for (const [b, sign] of [[L.minus, "−"], [L.plus, "+"]] as const) {
+    drawPanel(ctx, b.x, b.y, b.w, b.h); // (sets the fill to the panel colour, so ink goes back on after)
+    ctx.font = `900 24px ${FONT}`;
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillText(sign, b.x + b.w / 2, b.y + b.h / 2 + 1);
+  }
+}
+
+/** Unicode arrow for a slope's downhill direction (any of the eight compass points). */
+export function arrowFor(dir: Vec): string {
+  const a = Math.round((Math.atan2(dir.y, dir.x) / (Math.PI / 4)) + 8) % 8; // 0 = east, 2 = south
+  return ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"][a];
+}
+
+/** A badge in the middle of the selected slope: which way is downhill and how steep. */
+export function drawSlopeBadge(ctx: CanvasRenderingContext2D, s: Slope): void {
+  const text = `${arrowFor(s.dir)}  ${s.strength}`;
+  ctx.font = `800 18px ${FONT}`;
+  const w = ctx.measureText(text).width + 24;
+  const cx = s.x + s.w / 2;
+  const cy = s.y + s.h / 2;
+  ctx.fillStyle = PALETTE.ink;
+  ctx.beginPath();
+  ctx.roundRect(cx - w / 2, cy - 15, w, 30, 15);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, cx, cy + 1);
+}
+
+/**
+ * Test play's HUD, all in the top bar (the foot of the screen is the debug readout's): how to get back,
+ * what this is with the edited hole and par, and the strokes.
+ */
+export function drawTestHud(ctx: CanvasRenderingContext2D, holeNumber: number, par: number, strokes: number): void {
+  pillText(ctx, "Esc: back to editor", 28, 22, "left");
+  pillText(ctx, `Test play · Hole ${holeNumber} (edited) · Par ${par}`, VIEW_W / 2, 22, "center");
+  pillText(ctx, `Strokes: ${strokes}`, VIEW_W - 28, 22, "right");
+}
+
+/** After holing out in test play: what a click does, under the banner. */
+export function drawTestAgain(ctx: CanvasRenderingContext2D): void {
+  pillText(ctx, "Click to putt it again", VIEW_W / 2, VIEW_H / 2 + 84, "center");
+}
+
+/** Said in the top bar for a moment when P is pressed while the hole has problems (short: it sits between the tools and par). */
+export const CANT_TEST = "Fix the warnings first";
+
+/** A red-edged pill centred at the top, in the "Editing hole N" spot, for a short notice. */
+function drawNotice(ctx: CanvasRenderingContext2D, text: string): void {
+  ctx.font = `800 22px ${FONT}`;
+  const w = ctx.measureText(text).width + 36;
+  const x = (VIEW_W - w) / 2;
+  ctx.fillStyle = PALETTE.shadowSoft;
+  ctx.beginPath();
+  ctx.roundRect(x + 3, 26, w, 44, 22);
+  ctx.fill();
+  ctx.fillStyle = WARN_PANEL;
+  ctx.strokeStyle = WARN;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x, 22, w, 44, 22);
+  ctx.fill();
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#9b2c26";
+  ctx.fillText(text, VIEW_W / 2, 45);
+}
+
+/** Block, Sand and Slope buttons, each with a little swatch; the current tool is filled dark. */
 export function drawToolbar(ctx: CanvasRenderingContext2D, tool: Tool): void {
   const layout = toolbarLayout();
-  for (const t of ["block", "sand"] as const) {
+  for (const t of TOOLS) {
     const b = layout[t];
     const on = t === tool;
     if (on) {
@@ -181,23 +280,31 @@ export function drawToolbar(ctx: CanvasRenderingContext2D, tool: Tool): void {
       ctx.roundRect(b.x, b.y, b.w, b.h, b.h / 2);
       ctx.fill();
     } else drawPanel(ctx, b.x, b.y, b.w, b.h);
-    // Swatch: a cream block or a little sand octagon.
+    // Swatch: a cream block, a little sand octagon, or a green square with a downhill chevron.
     const sx = b.x + 22;
     const sy = b.y + b.h / 2;
-    ctx.fillStyle = t === "block" ? PALETTE.wallTop : PALETTE.sandDark;
-    ctx.strokeStyle = t === "block" ? PALETTE.wallSideDark : PALETTE.sandLip;
+    ctx.fillStyle = t === "block" ? PALETTE.wallTop : t === "sand" ? PALETTE.sandDark : PALETTE.grassLight;
+    ctx.strokeStyle = t === "block" ? PALETTE.wallSideDark : t === "sand" ? PALETTE.sandLip : PALETTE.grassDark;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    if (t === "block") ctx.roundRect(sx - 8, sy - 8, 16, 16, 3);
-    else rectSand({ x: sx - 9, y: sy - 8 }, { x: sx + 9, y: sy + 8 }).forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    if (t === "sand") rectSand({ x: sx - 9, y: sy - 8 }, { x: sx + 9, y: sy + 8 }).forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    else ctx.roundRect(sx - 8, sy - 8, 16, 16, 3);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    if (t === "slope") {
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.beginPath();
+      ctx.moveTo(sx - 4, sy - 2);
+      ctx.lineTo(sx, sy + 3);
+      ctx.lineTo(sx + 4, sy - 2);
+      ctx.stroke();
+    }
     ctx.font = `800 18px ${FONT}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillStyle = on ? "#ffffff" : PALETTE.ink;
-    ctx.fillText(t === "block" ? "Block" : "Sand", b.x + 38, sy + 1);
+    ctx.fillText(TOOL_LABEL[t], b.x + 38, sy + 1);
   }
 }
 

@@ -2,7 +2,12 @@ import type { Hole } from "../core/holes";
 import { BALL_RADIUS, isMoving } from "../core/physics";
 import { type Vec, len } from "../core/vec";
 import { VIEW_W, viewToClient } from "../core/viewport";
-import type { Editor } from "../editor/editor";
+import type { Slope } from "../core/slope";
+import type { Editor, Tool } from "../editor/editor";
+import type { Play } from "./play";
+
+/** Which screen is up: playing the round, editing a hole, or test-playing the edited hole. */
+export type Mode = "play" | "edit" | "test";
 import type { Round } from "./round";
 
 /** Read-only snapshot getters for headless scripts (video takes, smoke tests). Game pixels unless noted. */
@@ -31,8 +36,11 @@ export interface PuttApi {
   readonly scores: readonly (number | null)[];
   /** True once the ball has dropped into the cup. */
   readonly holed: boolean;
-  /** "play", or "edit" while the level editor is open (?edit=1, or toggled with E). */
-  readonly mode: "play" | "edit";
+  /**
+   * "play"; "edit" while the level editor is open (?edit=1, or toggled with E); "test" while test-playing
+   * the edited hole (P in the editor). In "test", the ball fields above are the test ball's.
+   */
+  readonly mode: Mode;
   /** Tee and cup of the hole on screen: in the editor, the hole being edited. */
   readonly teeX: number;
   readonly teeY: number;
@@ -56,8 +64,10 @@ export interface PuttApi {
   /** Blocks and sand traps of the hole on screen, in game px. Fresh frozen copies. */
   readonly blocks: readonly (readonly Readonly<Vec>[])[];
   readonly sand: readonly (readonly Readonly<Vec>[])[];
-  /** The editor's drawing tool ("block" or "sand"), and the selected shape as "block 0" / "sand 2"; null outside the editor. */
-  readonly tool: "block" | "sand" | null;
+  /** Slopes of the hole on screen (rectangles with a downhill direction and strength). Fresh frozen copies. */
+  readonly slopes: readonly Readonly<Slope>[];
+  /** The editor's drawing tool, and the selected shape as "block 0" / "sand 2" / "slope 1"; null outside the editor. */
+  readonly tool: Tool | null;
   readonly selected: string | null;
   /** Where the canvas is and how big a game px is, in client px: client = canvasLeft + gameX * canvasScale (same for y). */
   readonly canvasLeft: number;
@@ -72,8 +82,10 @@ export interface PuttSource {
   debug(): boolean;
   scorecard(): boolean;
   roundOver(): boolean;
-  mode(): "play" | "edit";
-  /** The hole drawn on screen (the editor's copy while editing). */
+  mode(): Mode;
+  /** The ball and shot on screen: the round's, or the test play's. */
+  play(): Play;
+  /** The hole drawn on screen (the editor's copy while editing or test-playing). */
   shownHole(): Hole;
   /** The editor's current problem messages; empty outside the editor. */
   problems(): string[];
@@ -91,7 +103,7 @@ declare global {
 
 export function exposePuttApi(src: PuttSource): void {
   const { round, canvas } = src;
-  const getPlay = () => round.play;
+  const getPlay = () => src.play();
   const toClient = (p: Vec) => viewToClient(p.x, p.y, canvas.getBoundingClientRect());
   const client = () => toClient(getPlay().ball.pos);
   const api: PuttApi = Object.freeze({
@@ -106,7 +118,7 @@ export function exposePuttApi(src: PuttSource): void {
     get bounces() { return getPlay().bounces; },
     radius: BALL_RADIUS,
     get hole() { return round.number; },
-    get par() { return round.hole.par; },
+    get par() { return src.shownHole().par; },
     holeCount: round.holes.length,
     get scorecard() { return src.scorecard(); },
     get roundOver() { return src.roundOver(); },
@@ -129,6 +141,9 @@ export function exposePuttApi(src: PuttSource): void {
     get problems() { return Object.freeze([...src.problems()]); },
     get blocks() { return frozenPolys(src.shownHole().blocks); },
     get sand() { return frozenPolys(src.shownHole().sand); },
+    get slopes() {
+      return Object.freeze(src.shownHole().slopes.map((s) => Object.freeze({ ...s, dir: Object.freeze({ ...s.dir }) })));
+    },
     get tool() { return src.editor()?.tool ?? null; },
     get selected() {
       const s = src.editor()?.selected;

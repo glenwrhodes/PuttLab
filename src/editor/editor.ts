@@ -1,6 +1,7 @@
 import { type Problem, type ProblemSubject, holeProblems } from "../core/checkHole";
 import { closestPointOnSegment, pointInPolygon } from "../core/geometry";
 import type { Hole } from "../core/holes";
+import type { Slope } from "../core/slope";
 import { type Vec, dist } from "../core/vec";
 import { VIEW_H, VIEW_W } from "../core/viewport";
 
@@ -18,14 +19,25 @@ export const MIN_CORNERS = 3;
 export const MIN_BLOCK = GRID;
 /** Smallest sand trap you can draw (px, each side): two grid steps, so its cut corners still read. */
 export const MIN_SAND = GRID * 2;
+/** Smallest slope you can draw (px, each side): room for at least one chevron. */
+export const MIN_SLOPE = GRID * 2;
+/** A new slope tilts downhill towards the bottom of the screen this hard (px/s²), like hole 1's strip. */
+export const DEFAULT_SLOPE_STRENGTH = 240;
+/** [ and ] change a slope's strength by this much, between these limits (px/s²). */
+export const SLOPE_STEP = 40;
+export const MIN_SLOPE_STRENGTH = 80;
+export const MAX_SLOPE_STRENGTH = 480;
+/** Par stays in checkHole's range. */
+export const MIN_PAR = 1;
+export const MAX_PAR = 9;
 
 /** Something you can drag: the tee, the cup, or outline corner number N. */
 export type HandleId = "tee" | "cup" | `corner-${number}`;
 
 /** What dragging on open green draws. */
-export type Tool = "block" | "sand";
+export type Tool = "block" | "sand" | "slope";
 
-/** A block or sand trap on the hole, by index into hole.blocks or hole.sand. */
+/** A block, sand trap or slope on the hole, by index into hole.blocks, hole.sand or hole.slopes. */
 export interface ItemRef {
   kind: Tool;
   index: number;
@@ -80,12 +92,21 @@ export function rectSand(a: Vec, b: Vec): Vec[] {
 
 /** True when the rectangle between two corners is big enough to be a shape of this kind. */
 export function bigEnough(tool: Tool, a: Vec, b: Vec): boolean {
-  const min = tool === "block" ? MIN_BLOCK : MIN_SAND;
+  const min = tool === "block" ? MIN_BLOCK : tool === "sand" ? MIN_SAND : MIN_SLOPE;
   return Math.abs(b.x - a.x) >= min && Math.abs(b.y - a.y) >= min;
 }
 
-/** The polygon a draw from `a` to `b` would make with this tool. */
-export const shapeFor = (tool: Tool, a: Vec, b: Vec): Vec[] => (tool === "block" ? rectBlock(a, b) : rectSand(a, b));
+/** The polygon a draw from `a` to `b` would make with this tool (a slope's is its rectangle). */
+export const shapeFor = (tool: Tool, a: Vec, b: Vec): Vec[] => (tool === "sand" ? rectSand(a, b) : rectBlock(a, b));
+
+/** A new slope over the rectangle between two corners, tilting downhill towards the bottom of the screen. */
+export function rectSlope(a: Vec, b: Vec): Slope {
+  const [x0, y0, x1, y1] = span(a, b);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, dir: { x: 0, y: 1 }, strength: DEFAULT_SLOPE_STRENGTH };
+}
+
+/** A slope's rectangle as corners, for hit-testing and outlines. */
+export const slopePoly = (s: Slope): Vec[] => rectBlock({ x: s.x, y: s.y }, { x: s.x + s.w, y: s.y + s.h });
 
 /** `?edit=1` opens the editor straight away. */
 export const editFromQuery = (search: string): boolean => new URLSearchParams(search).get("edit") === "1";
@@ -149,9 +170,42 @@ export class Editor {
     return this.moving?.item ?? null;
   }
 
-  /** The corners of a block or trap. */
+  /** The corners of a block or trap, or a slope's rectangle. */
   itemPoly(item: ItemRef): Vec[] {
+    if (item.kind === "slope") return slopePoly(this.hole.slopes[item.index]);
     return item.kind === "block" ? this.hole.blocks[item.index] : this.hole.sand[item.index];
+  }
+
+  /** The selected slope, if the selection is one. */
+  get selectedSlope(): Slope | null {
+    return this.selected?.kind === "slope" ? this.hole.slopes[this.selected.index] : null;
+  }
+
+  /** Arrow keys: point the selected slope downhill in `dir`. True if there was a slope to turn. */
+  setSlopeDir(dir: Vec): boolean {
+    const s = this.selectedSlope;
+    if (!s || (s.dir.x === dir.x && s.dir.y === dir.y)) return s !== null;
+    this.setSlope(this.selected!.index, { ...s, dir: { ...dir } });
+    return true;
+  }
+
+  /** [ and ]: make the selected slope gentler or steeper by `steps` steps, within the limits. True if there was a slope. */
+  changeSlopeStrength(steps: number): boolean {
+    const s = this.selectedSlope;
+    if (!s) return false;
+    const strength = Math.min(MAX_SLOPE_STRENGTH, Math.max(MIN_SLOPE_STRENGTH, s.strength + steps * SLOPE_STEP));
+    if (strength !== s.strength) this.setSlope(this.selected!.index, { ...s, strength });
+    return true;
+  }
+
+  /** Par − and +: within 1 to 9. */
+  changePar(delta: number): void {
+    const par = Math.min(MAX_PAR, Math.max(MIN_PAR, this.hole.par + delta));
+    if (par !== this.hole.par) this.hole = { ...this.hole, par };
+  }
+
+  private setSlope(index: number, s: Slope): void {
+    this.hole = { ...this.hole, slopes: this.hole.slopes.map((old, i) => (i === index ? s : old)) };
   }
 
   setTool(tool: Tool): void {
@@ -187,10 +241,14 @@ export class Editor {
     return c === null ? null : cornerHandle(c);
   }
 
-  /** The block or trap under `p`: blocks first (they stand above the sand), the most recently added on top. */
+  /**
+   * The shape under `p`: blocks first (they stand above everything), then sand, then slopes (which lie
+   * under both); the most recently added on top within each.
+   */
   itemAt(p: Vec): ItemRef | null {
     for (let i = this.hole.blocks.length - 1; i >= 0; i--) if (pointInPolygon(p, this.hole.blocks[i])) return { kind: "block", index: i };
     for (let i = this.hole.sand.length - 1; i >= 0; i--) if (pointInPolygon(p, this.hole.sand[i])) return { kind: "sand", index: i };
+    for (let i = this.hole.slopes.length - 1; i >= 0; i--) if (pointInPolygon(p, slopePoly(this.hole.slopes[i]))) return { kind: "slope", index: i };
     return null;
   }
 
@@ -237,7 +295,8 @@ export class Editor {
     const s = this.selected;
     if (!s || this.moving || this.drawing) return false;
     if (s.kind === "block") this.hole = { ...this.hole, blocks: this.hole.blocks.filter((_, i) => i !== s.index) };
-    else this.hole = { ...this.hole, sand: this.hole.sand.filter((_, i) => i !== s.index) };
+    else if (s.kind === "sand") this.hole = { ...this.hole, sand: this.hole.sand.filter((_, i) => i !== s.index) };
+    else this.hole = { ...this.hole, slopes: this.hole.slopes.filter((_, i) => i !== s.index) };
     this.selected = null;
     this.hoverItem = null;
     return true;
@@ -301,9 +360,12 @@ export class Editor {
         if (this.tool === "block") {
           this.hole = { ...this.hole, blocks: [...this.hole.blocks, poly] };
           this.selected = { kind: "block", index: this.hole.blocks.length - 1 };
-        } else {
+        } else if (this.tool === "sand") {
           this.hole = { ...this.hole, sand: [...this.hole.sand, poly] };
           this.selected = { kind: "sand", index: this.hole.sand.length - 1 };
+        } else {
+          this.hole = { ...this.hole, slopes: [...this.hole.slopes, rectSlope(from, to)] };
+          this.selected = { kind: "slope", index: this.hole.slopes.length - 1 };
         }
       }
     }
@@ -324,9 +386,14 @@ export class Editor {
     }
   }
 
+  /** Put a moved shape's corners back into the hole (a slope only takes its new top-left; its size never changes). */
   private setItem(item: ItemRef, poly: Vec[]): void {
     if (item.kind === "block") this.hole = { ...this.hole, blocks: this.hole.blocks.map((b, i) => (i === item.index ? poly : b)) };
-    else this.hole = { ...this.hole, sand: this.hole.sand.map((s, i) => (i === item.index ? poly : s)) };
+    else if (item.kind === "sand") this.hole = { ...this.hole, sand: this.hole.sand.map((s, i) => (i === item.index ? poly : s)) };
+    else {
+      const s = this.hole.slopes[item.index];
+      this.setSlope(item.index, { ...s, x: poly[0].x, y: poly[0].y });
+    }
   }
 
   private place(id: HandleId, p: Vec): void {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { simulateShot } from "../src/core/sim";
 import {
   CORNER_RADIUS,
+  DEFAULT_SLOPE_STRENGTH,
+  MAX_PAR,
+  MAX_SLOPE_STRENGTH,
+  MIN_PAR,
+  MIN_SLOPE_STRENGTH,
+  SLOPE_STEP,
+  rectSlope,
   Editor,
   GRID,
   HANDLE_RADIUS,
@@ -17,7 +25,7 @@ import {
 } from "../src/editor/editor";
 import { WALL_THICKNESS } from "../src/core/course";
 import { GATE, HOLES, PRACTICE } from "../src/core/holes";
-import { problemsBox } from "../src/render/editor";
+import { arrowFor, parButtonAt, parLayout, problemsBox, toolAt, toolbarLayout } from "../src/render/editor";
 import { VIEW_H, VIEW_W } from "../src/core/viewport";
 
 /** Press on a handle, drag by (dx, dy) in a few steps, let go. */
@@ -127,6 +135,35 @@ describe("Editor", () => {
     expect(ed.hover).toBe("tee");
     ed.pointerMove({ x: 640, y: 370 });
     expect(ed.hover).toBeNull();
+  });
+});
+
+describe("editor top bar", () => {
+  it("tools, the middle notice spot and the par control sit side by side without overlapping", () => {
+    const t = toolbarLayout();
+    const par = parLayout();
+    expect(t.sand.x).toBeGreaterThan(t.block.x + t.block.w);
+    expect(t.slope.x).toBeGreaterThan(t.sand.x + t.sand.w);
+    expect(par.minus.x).toBeGreaterThan(t.slope.x + t.slope.w + 300); // room for the centred pill or notice
+    expect(par.label.x).toBeGreaterThan(par.minus.x + par.minus.w);
+    expect(par.plus.x).toBeGreaterThan(par.label.x + par.label.w);
+    expect(par.plus.x + par.plus.w).toBeLessThan(1040); // clear of "E: back to play"
+  });
+
+  it("finds the button under a press", () => {
+    const t = toolbarLayout();
+    const par = parLayout();
+    expect(toolAt({ x: t.slope.x + 10, y: t.slope.y + 10 })).toBe("slope");
+    expect(parButtonAt({ x: par.minus.x + 5, y: par.minus.y + 5 })).toBe(-1);
+    expect(parButtonAt({ x: par.plus.x + 5, y: par.plus.y + 5 })).toBe(1);
+    expect(parButtonAt({ x: par.label.x + 20, y: par.label.y + 20 })).toBeNull();
+  });
+
+  it("labels a slope with an arrow pointing downhill", () => {
+    expect(arrowFor({ x: 0, y: -1 })).toBe("↑");
+    expect(arrowFor({ x: 0, y: 1 })).toBe("↓");
+    expect(arrowFor({ x: 1, y: 0 })).toBe("→");
+    expect(arrowFor({ x: -1, y: 0 })).toBe("←");
   });
 });
 
@@ -344,5 +381,83 @@ describe("drawing blocks and sand", () => {
     expect(ed.selected).not.toBeNull();
     drag(ed, { x: 1000, y: 500 }, 4, 4);
     expect(ed.selected).toBeNull();
+  });
+});
+
+describe("slopes and par", () => {
+  /** A slope drawn in GATE's left room, between the tee (250, 500) and the room's right wall. */
+  const withSlope = (): Editor => {
+    const ed = new Editor(GATE);
+    ed.setTool("slope");
+    drag(ed, { x: 320, y: 380 }, 160, 220);
+    return ed;
+  };
+
+  it("draws a slope rectangle, tilting towards the bottom at the default strength, and selects it", () => {
+    const ed = withSlope();
+    expect(ed.hole.slopes).toEqual([{ x: 320, y: 380, w: 160, h: 220, dir: { x: 0, y: 1 }, strength: DEFAULT_SLOPE_STRENGTH }]);
+    expect(ed.selected).toEqual({ kind: "slope", index: 0 });
+    expect(rectSlope({ x: 480, y: 600 }, { x: 320, y: 380 })).toEqual(ed.hole.slopes[0]);
+    expect(GATE.slopes).toEqual([]);
+  });
+
+  it("arrow keys turn the selected slope; with nothing selected they do nothing", () => {
+    const ed = withSlope();
+    expect(ed.setSlopeDir({ x: 0, y: -1 })).toBe(true);
+    expect(ed.hole.slopes[0].dir).toEqual({ x: 0, y: -1 });
+    ed.setSlopeDir({ x: -1, y: 0 });
+    expect(ed.hole.slopes[0].dir).toEqual({ x: -1, y: 0 });
+    drag(ed, { x: 1000, y: 500 }, 4, 4); // click empty green: deselect
+    const hole = ed.hole;
+    expect(ed.setSlopeDir({ x: 1, y: 0 })).toBe(false);
+    expect(ed.hole).toBe(hole);
+  });
+
+  it("[ and ] change the strength in steps, within limits", () => {
+    const ed = withSlope();
+    ed.changeSlopeStrength(2);
+    expect(ed.hole.slopes[0].strength).toBe(DEFAULT_SLOPE_STRENGTH + 2 * SLOPE_STEP);
+    ed.changeSlopeStrength(50);
+    expect(ed.hole.slopes[0].strength).toBe(MAX_SLOPE_STRENGTH);
+    ed.changeSlopeStrength(-50);
+    expect(ed.hole.slopes[0].strength).toBe(MIN_SLOPE_STRENGTH);
+  });
+
+  it("moves a slope by dragging it (size unchanged) and deletes it", () => {
+    const ed = withSlope();
+    drag(ed, { x: 400, y: 450 }, -40, 20);
+    expect(ed.hole.slopes[0]).toMatchObject({ x: 280, y: 400, w: 160, h: 220 });
+    expect(ed.deleteSelected()).toBe(true);
+    expect(ed.hole.slopes).toEqual([]);
+  });
+
+  it("lies under sand and blocks: a press on either picks that, not the slope", () => {
+    const ed = withSlope();
+    ed.setTool("sand");
+    drag(ed, { x: 300, y: 420 }, 80, 60); // starts left of the slope
+    expect(ed.itemAt({ x: 340, y: 450 })).toEqual({ kind: "sand", index: 0 });
+    expect(ed.itemAt({ x: 440, y: 560 })).toEqual({ kind: "slope", index: 0 });
+  });
+
+  it("par goes up and down, between 1 and 9", () => {
+    const ed = new Editor(GATE);
+    ed.changePar(1);
+    expect(ed.hole.par).toBe(GATE.par + 1);
+    for (let i = 0; i < 20; i++) ed.changePar(1);
+    expect(ed.hole.par).toBe(MAX_PAR);
+    for (let i = 0; i < 20; i++) ed.changePar(-1);
+    expect(ed.hole.par).toBe(MIN_PAR);
+    expect(ed.problems).toEqual([]);
+    expect(GATE.par).toBe(3);
+  });
+
+  it("a putt really bends on the new slope: same shot, straight on the real hole, curving uphill-side on the edited one", () => {
+    const ed = withSlope();
+    ed.setSlopeDir({ x: 0, y: -1 }); // downhill towards the top
+    const shot = { x: 500, y: 0 }; // straight right from the tee, through the slope
+    const plain = simulateShot(GATE, GATE.tee, shot);
+    const bent = simulateShot(ed.hole, ed.hole.tee, shot);
+    expect(Math.abs(plain.end.y - GATE.tee.y)).toBeLessThan(1);
+    expect(bent.end.y).toBeLessThan(GATE.tee.y - 30);
   });
 });

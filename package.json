@@ -19,7 +19,8 @@
     "smoke": "node scripts/smoke.mjs",
     "play:hole": "node scripts/play-hole.mjs",
     "try:edit": "node scripts/try-edit.mjs",
-    "try:shapes": "node scripts/try-shapes.mjs"
+    "try:shapes": "node scripts/try-shapes.mjs",
+    "try:test": "node scripts/try-test.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.66.0",
