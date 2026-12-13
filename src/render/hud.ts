@@ -14,7 +14,7 @@ export function drawPanel(ctx: CanvasRenderingContext2D, x: number, y: number, w
 }
 
 /** Text in a pill. `align` says which part of the pill sits at `x`. */
-function pillText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: "left" | "center" | "right"): void {
+export function pillText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: "left" | "center" | "right"): void {
   ctx.font = `800 24px ${FONT}`;
   const w = ctx.measureText(text).width + 36;
   const left = align === "left" ? x : align === "center" ? x - w / 2 : x - w;

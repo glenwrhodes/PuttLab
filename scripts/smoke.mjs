@@ -1,5 +1,6 @@
 // Browser smoke test in headless Chrome: the game loads without page errors, exposes window.putt,
-// the debug view starts off, turns on with ?debug=1, and toggles with the D key, Tab shows the scorecard, and ?hole=N picks the hole.
+// the debug view starts off, turns on with ?debug=1, and toggles with the D key, Tab shows the scorecard, ?hole=N picks the hole,
+// and ?edit=1 or E opens the level editor.
 // Usage: npm run smoke
 import { mkdirSync } from "node:fs";
 import { withGamePage } from "./lib/game-page.mjs";
@@ -45,6 +46,21 @@ await withGamePage("?hole=2", async (page) => {
 
 await withGamePage("?hole=99", async (page) => {
   check("?hole=99 falls back to hole 1", (await page.evaluate(() => window.putt.hole)) === 1);
+});
+
+await withGamePage("?hole=4&edit=1", async (page) => {
+  const mode = () => page.evaluate(() => window.putt.mode);
+  check("?edit=1 opens the editor, on the ?hole=N hole", (await mode()) === "edit" && (await page.evaluate(() => window.putt.hole)) === 4);
+  check("tee and cup handle positions are given in client px", await page.evaluate(() =>
+    [window.putt.teeClientX, window.putt.teeClientY, window.putt.cupClientX, window.putt.cupClientY].every(Number.isFinite)));
+  await page.keyboard.down("Tab");
+  await page.waitForTimeout(100);
+  check("Tab does nothing in the editor", (await page.evaluate(() => window.putt.scorecard)) === false);
+  await page.keyboard.up("Tab");
+  await page.keyboard.press("e");
+  check("E goes back to play", (await mode()) === "play");
+  await page.keyboard.press("e");
+  check("E opens the editor again", (await mode()) === "edit");
 });
 
 if (checks.some((ok) => !ok) || process.exitCode) {

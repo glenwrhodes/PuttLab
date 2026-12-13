@@ -1,7 +1,9 @@
-import { HOLES } from "./core/holes";
+import type { Course } from "./core/course";
+import { HOLES, type Hole } from "./core/holes";
 import { PHYSICS_DT } from "./core/physics";
 import type { Vec } from "./core/vec";
 import { fitView } from "./core/viewport";
+import { Editor, editFromQuery } from "./editor/editor";
 import { attachPointer } from "./game/input";
 import { startLoop } from "./game/loop";
 import { SCORECARD_DELAY } from "./game/play";
@@ -13,6 +15,7 @@ import { drawAim, drawPowerMeter } from "./render/aim";
 import { drawBall } from "./render/ball";
 import { CourseArt } from "./render/course";
 import { drawFlag } from "./render/cup";
+import { drawEditorHud, drawGrid, drawHandle, drawTeeMarker, handleState } from "./render/editor";
 import { drawHoleLabel, drawHoledBanner, drawStrokes, drawTitle, holedMessage, moveOnPrompt } from "./render/hud";
 import { drawFinalScreen, finalLayout, inBox } from "./render/final";
 import { drawScorecard } from "./render/scorecard";
@@ -23,26 +26,47 @@ const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
 
 const round = new Round(HOLES, holeFromQuery(window.location.search, HOLES.length));
-/** Static art for the hole being played; rebuilt when the round moves on. */
+/** Static art for the hole on screen; rebuilt whenever that hole object changes. */
 let art = new CourseArt(round.hole);
 let viewScale = 1;
 /** Physics overlay: on with ?debug=1, toggled with D. */
 let debug = debugFromQuery(window.location.search);
+
+/** Playing the round, or editing the current hole (?edit=1, or E). */
+let mode: "play" | "edit" = "play";
+/** One editor per hole, kept while the page is open, so going back to play and returning keeps your edits. */
+const editors = new Map<number, Editor>();
+let editor: Editor | null = null;
 
 /** Tab is held down: show the scorecard over the hole. */
 let tabHeld = false;
 /** Seconds the scorecard has been on screen (0 when hidden), for its pop-in. */
 let cardFor = 0;
 /** The card is up after each hole (once the banner has had its moment) and whenever Tab is held. */
-const cardShown = (): boolean => tabHeld || round.cardDue;
+const cardShown = (): boolean => mode === "play" && (tabHeld || round.cardDue);
 /** After the last hole the final screen replaces the card: total, Play again, copyright. */
-const finalShown = (): boolean => round.finished && round.cardDue;
+const finalShown = (): boolean => mode === "play" && round.finished && round.cardDue;
 /** Last pointer position in game pixels, for the Play again button's hover. */
 let pointer: Vec = { x: -1, y: -1 };
 const overPlayAgain = (): boolean => finalShown() && inBox(pointer, finalLayout().button);
+/** The hole drawn on screen: the editor's copy while editing, otherwise the hole being played. */
+const shownHole = (): Hole => (mode === "edit" && editor ? editor.hole : round.hole);
 
 /** Seconds the ball takes to slide to the cup centre and sink. */
 const DROP_TIME = 0.18;
+
+function openEditor(): void {
+  round.play.cancelAim();
+  tabHeld = false;
+  editor = editors.get(round.index) ?? new Editor(round.hole);
+  editors.set(round.index, editor);
+  mode = "edit";
+}
+
+function closeEditor(): void {
+  editor?.cancelDrag();
+  mode = "play";
+}
 
 function resize(): void {
   const fit = fitView(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
@@ -54,14 +78,33 @@ function resize(): void {
   ctx.setTransform(fit.scale, 0, 0, fit.scale, 0, 0);
 }
 
-function render(): void {
-  const t = performance.now() / 1000;
-  const play = round.play;
-  if (art.course !== play.course) art = new CourseArt(play.course);
-  const cup = play.course.cup;
+/** Ground, slope chevrons, (grid), walls: the parts of a hole that look the same in both modes. */
+function drawCourse(hole: Course, t: number, grid: boolean): void {
+  if (art.course !== hole) art = new CourseArt(hole);
   art.drawGround(ctx, viewScale);
-  for (const s of play.course.slopes) drawSlopeArrows(ctx, s, play.course.outline, t);
+  for (const s of hole.slopes) drawSlopeArrows(ctx, s, hole.outline, t);
+  if (grid) drawGrid(ctx);
   art.drawWalls(ctx, viewScale);
+}
+
+function renderEditor(ed: Editor, t: number): void {
+  const hole = ed.hole;
+  drawCourse(hole, t, true);
+  // Whichever is further south (nearer the viewer) is drawn last.
+  const teeInFront = hole.tee.y > hole.cup.y;
+  if (teeInFront) drawFlag(ctx, hole.cup, t);
+  drawTeeMarker(ctx, hole.tee);
+  if (!teeInFront) drawFlag(ctx, hole.cup, t);
+  drawHandle(ctx, hole.tee, handleState("tee", ed.dragging, ed.hover));
+  drawHandle(ctx, hole.cup, handleState("cup", ed.dragging, ed.hover));
+  drawEditorHud(ctx, round.number);
+  canvas.style.cursor = ed.dragging ? "grabbing" : ed.hover ? "grab" : "";
+}
+
+function renderPlay(t: number): void {
+  const play = round.play;
+  const cup = play.course.cup;
+  drawCourse(play.course, t, false);
 
   let ballPos: Vec;
   let ballSize = 1;
@@ -102,20 +145,40 @@ function render(): void {
   canvas.style.cursor = overPlayAgain() && round.canMoveOn ? "pointer" : "";
 }
 
+function render(): void {
+  const t = performance.now() / 1000;
+  if (mode === "edit" && editor) renderEditor(editor, t);
+  else renderPlay(t);
+}
+
 attachPointer(canvas, {
   down: (p) => {
     pointer = p;
-    if (!finalShown()) round.pointerDown(p);
+    if (mode === "edit") editor?.pointerDown(p);
+    else if (!finalShown()) round.pointerDown(p);
     else if (overPlayAgain()) round.playAgain();
   },
   move: (p) => {
     pointer = p;
-    round.play.pointerMove(p);
+    if (mode === "edit") editor?.pointerMove(p);
+    else round.play.pointerMove(p);
   },
-  up: (p) => round.play.pointerUp(p),
-  cancel: () => round.play.cancelAim(),
+  up: (p) => {
+    if (mode === "edit") editor?.pointerUp();
+    else round.play.pointerUp(p);
+  },
+  cancel: () => {
+    if (mode === "edit") editor?.cancelDrag();
+    else round.play.cancelAim();
+  },
 });
 window.addEventListener("keydown", (e) => {
+  if (e.key === "e" || e.key === "E") {
+    if (mode === "edit") closeEditor();
+    else openEditor();
+    return;
+  }
+  if (mode === "edit") return;
   if (e.key === "Tab") {
     e.preventDefault(); // keep focus where it is
     tabHeld = true;
@@ -128,14 +191,23 @@ window.addEventListener("keyup", (e) => {
   if (e.key === "Tab") tabHeld = false;
 });
 window.addEventListener("blur", () => (tabHeld = false));
-exposePuttApi(round, canvas, () => debug, cardShown, finalShown);
+exposePuttApi({
+  round,
+  canvas,
+  debug: () => debug,
+  scorecard: cardShown,
+  roundOver: finalShown,
+  mode: () => mode,
+  shownHole,
+});
 
+if (editFromQuery(window.location.search)) openEditor();
 window.addEventListener("resize", resize);
 resize();
 startLoop(
   PHYSICS_DT,
   (dt) => {
-    round.update(dt);
+    if (mode === "play") round.update(dt);
     cardFor = cardShown() ? cardFor + dt : 0;
   },
   render,

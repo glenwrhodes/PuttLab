@@ -1,5 +1,6 @@
+import type { Hole } from "../core/holes";
 import { BALL_RADIUS, isMoving } from "../core/physics";
-import { len } from "../core/vec";
+import { type Vec, len } from "../core/vec";
 import { viewToClient } from "../core/viewport";
 import type { Round } from "./round";
 
@@ -29,6 +30,11 @@ export interface PuttApi {
   readonly scores: readonly (number | null)[];
   /** True once the ball has dropped into the cup. */
   readonly holed: boolean;
+  /** "play", or "edit" while the level editor is open (?edit=1, or toggled with E). */
+  readonly mode: "play" | "edit";
+  /** Tee and cup of the hole on screen: in the editor, the hole being edited. */
+  readonly teeX: number;
+  readonly teeY: number;
   readonly cupX: number;
   readonly cupY: number;
   /** True while the physics debug view is showing (?debug=1, or toggled with D). */
@@ -36,6 +42,23 @@ export interface PuttApi {
   /** Ball position in client (CSS) pixels, ready for page.mouse. */
   readonly clientX: number;
   readonly clientY: number;
+  /** Tee and cup handle centres in client (CSS) pixels, ready for page.mouse drags in the editor. */
+  readonly teeClientX: number;
+  readonly teeClientY: number;
+  readonly cupClientX: number;
+  readonly cupClientY: number;
+}
+
+/** What the API reads from: the round, plus the bits of screen state main.ts owns. */
+export interface PuttSource {
+  round: Round;
+  canvas: HTMLCanvasElement;
+  debug(): boolean;
+  scorecard(): boolean;
+  roundOver(): boolean;
+  mode(): "play" | "edit";
+  /** The hole drawn on screen (the editor's copy while editing). */
+  shownHole(): Hole;
 }
 
 declare global {
@@ -44,12 +67,11 @@ declare global {
   }
 }
 
-export function exposePuttApi(round: Round, canvas: HTMLCanvasElement, getDebug: () => boolean, getCard: () => boolean, getRoundOver: () => boolean): void {
+export function exposePuttApi(src: PuttSource): void {
+  const { round, canvas } = src;
   const getPlay = () => round.play;
-  const client = () => {
-    const b = getPlay().ball.pos;
-    return viewToClient(b.x, b.y, canvas.getBoundingClientRect());
-  };
+  const toClient = (p: Vec) => viewToClient(p.x, p.y, canvas.getBoundingClientRect());
+  const client = () => toClient(getPlay().ball.pos);
   const api: PuttApi = Object.freeze({
     get x() { return getPlay().ball.pos.x; },
     get y() { return getPlay().ball.pos.y; },
@@ -64,15 +86,22 @@ export function exposePuttApi(round: Round, canvas: HTMLCanvasElement, getDebug:
     get hole() { return round.number; },
     get par() { return round.hole.par; },
     holeCount: round.holes.length,
-    get scorecard() { return getCard(); },
-    get roundOver() { return getRoundOver(); },
+    get scorecard() { return src.scorecard(); },
+    get roundOver() { return src.roundOver(); },
     get scores() { return Object.freeze([...round.scores]); },
     get holed() { return getPlay().holed; },
-    get cupX() { return getPlay().course.cup.x; },
-    get cupY() { return getPlay().course.cup.y; },
-    get debug() { return getDebug(); },
+    get mode() { return src.mode(); },
+    get teeX() { return src.shownHole().tee.x; },
+    get teeY() { return src.shownHole().tee.y; },
+    get cupX() { return src.shownHole().cup.x; },
+    get cupY() { return src.shownHole().cup.y; },
+    get debug() { return src.debug(); },
     get clientX() { return client().x; },
     get clientY() { return client().y; },
+    get teeClientX() { return toClient(src.shownHole().tee).x; },
+    get teeClientY() { return toClient(src.shownHole().tee).y; },
+    get cupClientX() { return toClient(src.shownHole().cup).x; },
+    get cupClientY() { return toClient(src.shownHole().cup).y; },
   });
   Object.defineProperty(window, "putt", { value: api, writable: false, configurable: false });
 }

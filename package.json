@@ -17,7 +17,8 @@
     "find:route": "node scripts/find-route.mjs",
     "zoom": "node scripts/zoom.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "play:hole": "node scripts/play-hole.mjs"
+    "play:hole": "node scripts/play-hole.mjs",
+    "try:edit": "node scripts/try-edit.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.66.0",
