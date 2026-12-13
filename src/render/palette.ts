@@ -1,6 +1,8 @@
 /** Flat pastel palette shared by every renderer. */
 export const PALETTE = {
+  backdrop: "#c7d3f2",
   grass: "#a8e6b8",
+  wall: "#fff3e2",
   ink: "#3d5a54",
   inkSoft: "rgba(61, 90, 84, 0.18)",
   shadow: "rgba(61, 90, 84, 0.22)",

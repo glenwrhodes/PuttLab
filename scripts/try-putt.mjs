@@ -20,6 +20,19 @@ await withGamePage("", async (page) => {
   const aiming = await putt();
   await canvas.screenshot({ path: "shots/putt-aim.png" });
 
+  // Record the ball's path every animation frame until it stops.
+  const pathDone = page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const path = [];
+        const tick = () => {
+          path.push([Math.round(window.putt.x), Math.round(window.putt.y)]);
+          if (path.length > 5 && !window.putt.moving) resolve(path);
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
   await page.mouse.up();
   await page.waitForTimeout(450);
   const rolling = await putt();
@@ -30,15 +43,17 @@ await withGamePage("", async (page) => {
   const end = await putt();
   await canvas.screenshot({ path: "shots/putt-stopped.png" });
 
+  const path = await pathDone;
+  const every = Math.max(1, Math.floor(path.length / 12));
   const fmt = (p) => `(${p.x.toFixed(0)}, ${p.y.toFixed(0)})`;
+  console.log(`path    ${path.filter((_, i) => i % every === 0).map(([x, y]) => `${x},${y}`).join("  ")}`);
   console.log(`start   ${fmt(start)}`);
   console.log(`aiming  ${aiming.aiming}`);
   console.log(`rolling ${fmt(rolling)} at ${rolling.speed.toFixed(0)} px/s`);
-  console.log(`stopped ${fmt(end)} after ~${((Date.now() - t0) / 1000 + 0.45).toFixed(1)} s, strokes ${end.strokes}`);
+  console.log(`stopped ${fmt(end)} after ~${((Date.now() - t0) / 1000 + 0.45).toFixed(1)} s, strokes ${end.strokes}, wall bounces ${end.bounces}`);
 
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const opposite = dx * -pullX + dy * -pullY > 0;
+  // The ball must set off the opposite way to the pull (checked 450 ms in, before walls can turn it round much).
+  const opposite = (rolling.x - start.x) * -pullX + (rolling.y - start.y) * -pullY > 0;
   const onCanvas = end.x >= end.radius && end.x <= 1280 - end.radius && end.y >= end.radius && end.y <= 720 - end.radius;
   const ok = aiming.aiming && rolling.moving && opposite && onCanvas && end.strokes === 1;
   console.log(ok ? "PASS" : "FAIL");

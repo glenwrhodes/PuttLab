@@ -1,4 +1,6 @@
-import { type Ball, type Bounds, isMoving, stepBall } from "../core/physics";
+import { type Course, courseSegments } from "../core/course";
+import type { Segment } from "../core/geometry";
+import { type Ball, isMoving, stepBall } from "../core/physics";
 import { type Aim, aimFromDrag, isOnBall, shotVelocity } from "../core/shot";
 import type { Vec } from "../core/vec";
 
@@ -6,11 +8,15 @@ import type { Vec } from "../core/vec";
 export class Play {
   ball: Ball;
   strokes = 0;
+  /** Wall hits since the last shot was taken. */
+  bounces = 0;
   /** Where the pointer is while the player is pulling back, or null when not aiming. */
   pull: Vec | null = null;
+  readonly walls: Segment[];
 
-  constructor(start: Vec, readonly bounds: Bounds) {
-    this.ball = { pos: { ...start }, vel: { x: 0, y: 0 } };
+  constructor(readonly course: Course) {
+    this.ball = { pos: { ...course.tee }, vel: { x: 0, y: 0 } };
+    this.walls = courseSegments(course);
   }
 
   get aiming(): boolean {
@@ -38,6 +44,7 @@ export class Play {
     if (!aim) return;
     this.ball.vel = shotVelocity(aim);
     this.strokes++;
+    this.bounces = 0;
   }
 
   cancelAim(): void {
@@ -45,6 +52,6 @@ export class Play {
   }
 
   update(dt: number): void {
-    stepBall(this.ball, dt, this.bounds);
+    this.bounces += stepBall(this.ball, dt, this.walls);
   }
 }

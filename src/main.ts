@@ -1,17 +1,19 @@
+import { PRACTICE } from "./core/holes";
 import { PHYSICS_DT } from "./core/physics";
-import { VIEW_W, VIEW_H, fitView } from "./core/viewport";
+import { fitView } from "./core/viewport";
 import { attachPointer } from "./game/input";
 import { startLoop } from "./game/loop";
 import { Play } from "./game/play";
 import { exposePuttApi } from "./game/puttApi";
 import { drawAim, drawPowerMeter } from "./render/aim";
 import { drawBall } from "./render/ball";
+import { drawCourse } from "./render/course";
 import { FONT, PALETTE } from "./render/palette";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = canvas.getContext("2d")!;
 
-const play = new Play({ x: 240, y: VIEW_H / 2 }, { minX: 0, minY: 0, maxX: VIEW_W, maxY: VIEW_H });
+const play = new Play(PRACTICE);
 
 function resize(): void {
   const fit = fitView(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
@@ -23,8 +25,7 @@ function resize(): void {
 }
 
 function render(): void {
-  ctx.fillStyle = PALETTE.grass;
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  drawCourse(ctx, play.course);
 
   ctx.font = `800 28px ${FONT}`;
   ctx.textAlign = "left";

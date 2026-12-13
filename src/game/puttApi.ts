@@ -14,6 +14,8 @@ export interface PuttApi {
   readonly moving: boolean;
   readonly aiming: boolean;
   readonly strokes: number;
+  /** Wall hits since the last shot was taken. */
+  readonly bounces: number;
   readonly radius: number;
   /** Ball position in client (CSS) pixels, ready for page.mouse. */
   readonly clientX: number;
@@ -40,6 +42,7 @@ export function exposePuttApi(getPlay: () => Play, canvas: HTMLCanvasElement): v
     get moving() { return isMoving(getPlay().ball); },
     get aiming() { return getPlay().aiming; },
     get strokes() { return getPlay().strokes; },
+    get bounces() { return getPlay().bounces; },
     radius: BALL_RADIUS,
     get clientX() { return client().x; },
     get clientY() { return client().y; },
