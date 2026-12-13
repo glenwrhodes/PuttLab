@@ -21,6 +21,10 @@ export interface PuttApi {
   readonly hole: number;
   readonly par: number;
   readonly holeCount: number;
+  /** True while the scorecard is on screen (after each hole, or while Tab is held). */
+  readonly scorecard: boolean;
+  /** Strokes on each hole so far, null where not yet holed. A fresh copy each read. */
+  readonly scores: readonly (number | null)[];
   /** True once the ball has dropped into the cup. */
   readonly holed: boolean;
   readonly cupX: number;
@@ -38,7 +42,7 @@ declare global {
   }
 }
 
-export function exposePuttApi(round: Round, canvas: HTMLCanvasElement, getDebug: () => boolean): void {
+export function exposePuttApi(round: Round, canvas: HTMLCanvasElement, getDebug: () => boolean, getCard: () => boolean): void {
   const getPlay = () => round.play;
   const client = () => {
     const b = getPlay().ball.pos;
@@ -58,6 +62,8 @@ export function exposePuttApi(round: Round, canvas: HTMLCanvasElement, getDebug:
     get hole() { return round.number; },
     get par() { return round.hole.par; },
     holeCount: round.holes.length,
+    get scorecard() { return getCard(); },
+    get scores() { return Object.freeze([...round.scores]); },
     get holed() { return getPlay().holed; },
     get cupX() { return getPlay().course.cup.x; },
     get cupY() { return getPlay().course.cup.y; },

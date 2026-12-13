@@ -1,6 +1,7 @@
 import type { Hole } from "../core/holes";
 import type { Vec } from "../core/vec";
-import { Play, RESTART_DELAY } from "./play";
+import { scorecard, type Scorecard } from "../core/score";
+import { Play, RESTART_DELAY, SCORECARD_DELAY } from "./play";
 
 /** `?hole=N` (1-based) picks the starting hole; missing or out of range gives hole 1. Returns a 0-based index. */
 export function holeFromQuery(search: string, count: number): number {
@@ -34,6 +35,16 @@ export class Round {
 
   get isLastHole(): boolean {
     return this.index === this.holes.length - 1;
+  }
+
+  /** The card as it stands: every hole's par, and the scores so far. */
+  get card(): Scorecard {
+    return scorecard(this.holes.map((h) => h.par), this.scores);
+  }
+
+  /** True once the hole is holed and the banner has had its moment: the scorecard takes over. */
+  get cardDue(): boolean {
+    return this.play.holed && this.play.holedFor >= SCORECARD_DELAY;
   }
 
   /** True once the current hole is holed and the pause is over, so a click moves on. */

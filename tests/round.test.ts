@@ -14,7 +14,7 @@ function holeIt(round: Round): void {
 }
 
 const wait = (round: Round, seconds: number) => {
-  for (let i = 0; i < Math.ceil(seconds * 120); i++) round.update(1 / 120);
+  for (let i = 0; i <= Math.ceil(seconds * 120); i++) round.update(1 / 120); // one step past, so float sums can't land just short
 };
 
 describe("Round", () => {

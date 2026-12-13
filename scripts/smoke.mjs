@@ -1,7 +1,10 @@
 // Browser smoke test in headless Chrome: the game loads without page errors, exposes window.putt,
-// the debug view starts off, turns on with ?debug=1, and toggles with the D key, and ?hole=N picks the hole.
+// the debug view starts off, turns on with ?debug=1, and toggles with the D key, Tab shows the scorecard, and ?hole=N picks the hole.
 // Usage: npm run smoke
+import { mkdirSync } from "node:fs";
 import { withGamePage } from "./lib/game-page.mjs";
+
+mkdirSync("shots", { recursive: true });
 
 const checks = [];
 const check = (name, ok) => {
@@ -17,6 +20,13 @@ await withGamePage("", async (page) => {
   check("D turns it on", (await page.evaluate(() => window.putt.debug)) === true);
   await page.keyboard.press("D");
   check("D again turns it off", (await page.evaluate(() => window.putt.debug)) === false);
+  check("no scorecard to start with", (await page.evaluate(() => window.putt.scorecard)) === false);
+  await page.keyboard.down("Tab");
+  await page.waitForTimeout(100);
+  check("holding Tab shows the scorecard", (await page.evaluate(() => window.putt.scorecard)) === true);
+  await page.locator("#game").screenshot({ path: "shots/scorecard-tab.png" });
+  await page.keyboard.up("Tab");
+  check("letting go of Tab hides it", (await page.evaluate(() => window.putt.scorecard)) === false);
   check("window.putt is read-only", await page.evaluate(() => {
     try { window.putt = null; } catch { /* strict mode throws */ }
     return window.putt !== null && Object.isFrozen(window.putt);

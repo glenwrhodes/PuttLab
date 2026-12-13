@@ -2,7 +2,8 @@
 // Shot 1 is the hole's par route shot (tests/parRoutes.ts); after that, each putt is worked out in
 // Node with the game's own physics from wherever the ball really stopped, using whole-pixel pulls
 // whose neighbours also drop, so mouse rounding can't make it miss.
-// Saves shots/hole<N>-start.png, hole<N>-holed.png (banner with its prompt) and hole<N>-next.png.
+// Saves shots/hole<N>-start.png, hole<N>-holed.png (the banner), hole<N>-card.png (the scorecard with its
+// prompt) and hole<N>-next.png.
 // Usage: npm run play:hole -- [hole number]   (default 1)
 import { mkdirSync } from "node:fs";
 import { withGamePage } from "./lib/game-page.mjs";
@@ -68,16 +69,23 @@ await withGamePage(`?hole=${number}`, async (page, server) => {
     }
     await shoot(...pull);
   }
-  await page.waitForTimeout(800); // drop, banner, then the prompt
+  await page.waitForTimeout(550); // the drop, then the "Holed in N!" banner
   const holed = await putt();
   check(`holed in ${holed.strokes} (par ${hole.par})`, holed.holed && holed.strokes <= hole.par);
+  check("banner first, no card yet", !holed.scorecard);
   await canvas.screenshot({ path: `shots/hole${number}-holed.png` });
+
+  await page.waitForFunction(() => window.putt.scorecard, null, { timeout: 3000 });
+  await page.waitForTimeout(500); // pop-in, then the prompt appears
+  const card = await putt();
+  check(`scorecard up with ${holed.strokes} on hole ${number}`, card.scorecard && card.scores[number - 1] === holed.strokes);
+  await canvas.screenshot({ path: `shots/hole${number}-card.png` });
 
   await page.mouse.click(10, 10);
   await page.waitForTimeout(300);
   const next = await putt();
   const want = number === HOLES.length ? 1 : number + 1;
-  check(`click moves on to hole ${want}, ball on its tee`, next.hole === want && !next.holed && next.strokes === 0 && next.x === HOLES[want - 1].tee.x);
+  check(`click moves on to hole ${want}, ball on its tee`, next.hole === want && !next.scorecard && !next.holed && next.strokes === 0 && next.x === HOLES[want - 1].tee.x);
   await canvas.screenshot({ path: `shots/hole${number}-next.png` });
 });
 

@@ -4,6 +4,7 @@ import type { Vec } from "./core/vec";
 import { fitView } from "./core/viewport";
 import { attachPointer } from "./game/input";
 import { startLoop } from "./game/loop";
+import { SCORECARD_DELAY } from "./game/play";
 import { exposePuttApi } from "./game/puttApi";
 import { Round, holeFromQuery } from "./game/round";
 import { debugFromQuery } from "./game/trace";
@@ -12,7 +13,8 @@ import { drawAim, drawPowerMeter } from "./render/aim";
 import { drawBall } from "./render/ball";
 import { CourseArt } from "./render/course";
 import { drawFlag } from "./render/cup";
-import { drawHoleLabel, drawHoledBanner, drawStrokes, drawTitle, moveOnPrompt } from "./render/hud";
+import { drawHoleLabel, drawHoledBanner, drawStrokes, drawTitle, holedMessage, moveOnPrompt } from "./render/hud";
+import { drawScorecard } from "./render/scorecard";
 import { drawSlopeArrows } from "./render/slope";
 import { drawOccluders } from "./render/walls";
 
@@ -25,6 +27,13 @@ let art = new CourseArt(round.hole);
 let viewScale = 1;
 /** Physics overlay: on with ?debug=1, toggled with D. */
 let debug = debugFromQuery(window.location.search);
+
+/** Tab is held down: show the scorecard over the hole. */
+let tabHeld = false;
+/** Seconds the scorecard has been on screen (0 when hidden), for its pop-in. */
+let cardFor = 0;
+/** The card is up after each hole (once the banner has had its moment) and whenever Tab is held. */
+const cardShown = (): boolean => tabHeld || round.cardDue;
 
 /** Seconds the ball takes to slide to the cup centre and sink. */
 const DROP_TIME = 0.18;
@@ -71,9 +80,16 @@ function render(): void {
   drawHoleLabel(ctx, round.number, round.hole.par);
   drawStrokes(ctx, play.strokes);
   if (play.pull) drawPowerMeter(ctx, play.aim?.power ?? 0);
-  if (play.holed) {
-    const prompt = round.canMoveOn ? moveOnPrompt(round.isLastHole ? null : round.number + 1) : null;
-    drawHoledBanner(ctx, play.strokes, play.holedFor, prompt);
+  if (play.holed) drawHoledBanner(ctx, play.strokes, play.holedFor, SCORECARD_DELAY);
+  if (cardShown()) {
+    // After a hole the card keeps room for its prompt from the start, so it doesn't jump when the prompt appears.
+    const prompt = play.holed ? (round.canMoveOn ? moveOnPrompt(round.isLastHole ? null : round.number + 1) : "") : null;
+    drawScorecard(ctx, round.card, {
+      title: play.holed ? holedMessage(play.strokes) : "Scorecard",
+      current: round.index,
+      prompt,
+      appear: cardFor / 0.2,
+    });
   }
 }
 
@@ -84,11 +100,26 @@ attachPointer(canvas, {
   cancel: () => round.play.cancelAim(),
 });
 window.addEventListener("keydown", (e) => {
+  if (e.key === "Tab") {
+    e.preventDefault(); // keep focus where it is
+    tabHeld = true;
+  }
   if (e.key === "r" || e.key === "R") round.play.reset();
   if (e.key === "d" || e.key === "D") debug = !debug;
 });
-exposePuttApi(round, canvas, () => debug);
+window.addEventListener("keyup", (e) => {
+  if (e.key === "Tab") tabHeld = false;
+});
+window.addEventListener("blur", () => (tabHeld = false));
+exposePuttApi(round, canvas, () => debug, cardShown);
 
 window.addEventListener("resize", resize);
 resize();
-startLoop(PHYSICS_DT, (dt) => round.update(dt), render);
+startLoop(
+  PHYSICS_DT,
+  (dt) => {
+    round.update(dt);
+    cardFor = cardShown() ? cardFor + dt : 0;
+  },
+  render,
+);

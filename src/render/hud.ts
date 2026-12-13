@@ -48,11 +48,13 @@ export function holedMessage(strokes: number): string {
   return strokes === 1 ? "Hole in one!" : `Holed in ${strokes}!`;
 }
 
-/** Centre banner after the ball drops. `t` is seconds since it dropped; `prompt` shows once a click will work. */
-export function drawHoledBanner(ctx: CanvasRenderingContext2D, strokes: number, t: number, prompt: string | null): void {
-  const appear = Math.min(1, Math.max(0, (t - 0.2) / 0.25));
+/** Centre banner after the ball drops. `t` is seconds since it dropped; it fades out from `goneAt` (when the scorecard takes over). */
+export function drawHoledBanner(ctx: CanvasRenderingContext2D, strokes: number, t: number, goneAt: number): void {
+  const fadeIn = Math.min(1, Math.max(0, (t - 0.2) / 0.25));
+  const fadeOut = Math.min(1, Math.max(0, 1 - (t - goneAt) / 0.15));
+  const appear = Math.min(fadeIn, fadeOut);
   if (appear === 0) return;
-  const pop = 0.9 + 0.1 * (1 - (1 - appear) ** 3);
+  const pop = 0.9 + 0.1 * (1 - (1 - fadeIn) ** 3);
   const w = 440;
   const h = 128;
 
@@ -74,11 +76,6 @@ export function drawHoledBanner(ctx: CanvasRenderingContext2D, strokes: number, 
   ctx.textBaseline = "middle";
   ctx.fillStyle = PALETTE.ink;
   ctx.font = `800 54px ${FONT}`;
-  ctx.fillText(holedMessage(strokes), 0, prompt ? -14 : 0);
-  if (prompt) {
-    ctx.font = `700 18px ${FONT}`;
-    ctx.fillStyle = PALETTE.inkMuted;
-    ctx.fillText(prompt, 0, 36);
-  }
+  ctx.fillText(holedMessage(strokes), 0, 0);
   ctx.restore();
 }

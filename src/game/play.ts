@@ -6,8 +6,10 @@ import { stepHole } from "../core/sim";
 import { type Vec, len } from "../core/vec";
 import { ShotTrace } from "./trace";
 
-/** After holing out, a click only moves on once the drop and banner have had this long (s). */
-export const RESTART_DELAY = 0.6;
+/** After holing out, the scorecard replaces the "Holed in N!" banner this long (s) after the drop. */
+export const SCORECARD_DELAY = 1.0;
+/** ...and a click only moves on once the card has popped in and had a moment on screen (s). */
+export const RESTART_DELAY = SCORECARD_DELAY + 0.3;
 
 /** State of one hole being played: the ball, the aim in progress, the stroke count. No DOM. */
 export class Play {
