@@ -12,8 +12,9 @@ export function stepHole(
   terrain: Terrain,
   cup: Vec,
   dt: number,
+  onHit?: (wallIndex: number) => void,
 ): { hits: number; holed: boolean } {
-  const hits = stepBall(ball, dt, walls, terrain);
+  const hits = stepBall(ball, dt, walls, terrain, onHit);
   return { hits, holed: cupStep(ball, cup, dt) };
 }
 

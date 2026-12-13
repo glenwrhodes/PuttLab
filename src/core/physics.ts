@@ -41,7 +41,13 @@ export function resistanceAt(p: Vec, terrain: Terrain): { roll: number; drag: nu
  * Advance the ball by one fixed step, in place: slope push, rolling resistance for the surface
  * it is on, then movement with wall bounces. Returns wall hits.
  */
-export function stepBall(ball: Ball, dt: number, walls: readonly Segment[], terrain: Terrain = NO_TERRAIN): number {
+export function stepBall(
+  ball: Ball,
+  dt: number,
+  walls: readonly Segment[],
+  terrain: Terrain = NO_TERRAIN,
+  onHit?: (wallIndex: number) => void,
+): number {
   const g = slopeAccelAt(ball.pos, terrain.slopes);
   const onSlope = g.x !== 0 || g.y !== 0;
   const { roll, drag } = resistanceAt(ball.pos, terrain);
@@ -75,7 +81,7 @@ export function stepBall(ball: Ball, dt: number, walls: readonly Segment[], terr
   let hits = 0;
   for (let i = 0; i < substeps; i++) {
     ball.pos = { x: ball.pos.x + ball.vel.x * h, y: ball.pos.y + ball.vel.y * h };
-    hits += collideWalls(ball, walls);
+    hits += collideWalls(ball, walls, onHit);
   }
   return hits;
 }
@@ -107,12 +113,14 @@ export function unblockedPush(push: Vec, normals: readonly Vec[]): Vec {
  * Push the ball out of any wall it overlaps and bounce it. Measuring to the closest point on each
  * segment means a wall end (a block corner) acts as a rounded post, and an inside corner touches
  * both walls, so corners need no special case. A few passes settle a ball wedged into a corner.
+ * `onHit` is told the index of each wall the ball bounces off.
  */
-export function collideWalls(ball: Ball, walls: readonly Segment[]): number {
+export function collideWalls(ball: Ball, walls: readonly Segment[], onHit?: (wallIndex: number) => void): number {
   let hits = 0;
   for (let pass = 0; pass < 3; pass++) {
     let touched = false;
-    for (const w of walls) {
+    for (let i = 0; i < walls.length; i++) {
+      const w = walls[i];
       const q = closestPointOnSegment(ball.pos, w.a, w.b);
       let nx = ball.pos.x - q.x;
       let ny = ball.pos.y - q.y;
@@ -143,6 +151,7 @@ export function collideWalls(ball: Ball, walls: readonly Segment[]): number {
           y: ty * WALL_TANGENT_KEEP - vn * ny * WALL_RESTITUTION,
         };
         hits++;
+        onHit?.(i);
       }
     }
     if (!touched) break;

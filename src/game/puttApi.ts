@@ -21,6 +21,8 @@ export interface PuttApi {
   readonly holed: boolean;
   readonly cupX: number;
   readonly cupY: number;
+  /** True while the physics debug view is showing (?debug=1, or toggled with D). */
+  readonly debug: boolean;
   /** Ball position in client (CSS) pixels, ready for page.mouse. */
   readonly clientX: number;
   readonly clientY: number;
@@ -32,7 +34,7 @@ declare global {
   }
 }
 
-export function exposePuttApi(getPlay: () => Play, canvas: HTMLCanvasElement): void {
+export function exposePuttApi(getPlay: () => Play, canvas: HTMLCanvasElement, getDebug: () => boolean): void {
   const client = () => {
     const b = getPlay().ball.pos;
     return viewToClient(b.x, b.y, canvas.getBoundingClientRect());
@@ -51,6 +53,7 @@ export function exposePuttApi(getPlay: () => Play, canvas: HTMLCanvasElement): v
     get holed() { return getPlay().holed; },
     get cupX() { return getPlay().course.cup.x; },
     get cupY() { return getPlay().course.cup.y; },
+    get debug() { return getDebug(); },
     get clientX() { return client().x; },
     get clientY() { return client().y; },
   });

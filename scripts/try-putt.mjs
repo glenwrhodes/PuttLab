@@ -4,9 +4,11 @@
 // and came to rest on the canvas. It also replays the shot in Node with the real physics and
 // checks the browser ended up in the same place.
 //
-// Usage: npm run try:putt -- [pullX] [pullY] [--without=sand|slopes]
+// Usage: npm run try:putt -- [pullX] [pullY] [--without=sand|slopes] [--debug] [--frames=0.6,1.2]
 //   pull offset from the ball in CSS px (default -150 60).
 //   --without=sand also draws (blue) where the same shot would have gone with no sand on the hole.
+//   --debug plays it with the physics debug view on (?debug=1).
+//   --frames saves shots/putt-at-<t>s.png at those times (seconds after release).
 import { mkdirSync } from "node:fs";
 import { withGamePage } from "./lib/game-page.mjs";
 
@@ -19,8 +21,14 @@ if (without && !["sand", "slopes"].includes(without)) {
   console.error(`--without must be sand or slopes, not "${without}"`);
   process.exit(2);
 }
+const debug = args.includes("--debug");
+const frames = (args.find((a) => a.startsWith("--frames="))?.split("=")[1] ?? "")
+  .split(",")
+  .filter(Boolean)
+  .map(Number)
+  .sort((a, b) => a - b);
 
-await withGamePage("", async (page, server) => {
+await withGamePage(debug ? "?debug=1" : "", async (page, server) => {
   mkdirSync("shots", { recursive: true });
   const canvas = page.locator("#game");
   const putt = () => page.evaluate(() => ({ ...Object.fromEntries(Object.keys(window.putt).map((k) => [k, window.putt[k]])) }));
@@ -46,9 +54,20 @@ await withGamePage("", async (page, server) => {
       }),
   );
   await page.mouse.up();
-  await page.waitForTimeout(450);
+  const released = Date.now();
+  const at = async (seconds) => {
+    const wait = released + seconds * 1000 - Date.now();
+    if (wait > 0) await page.waitForTimeout(wait);
+  };
+  await at(0.45);
   const rolling = await putt();
   await canvas.screenshot({ path: "shots/putt-rolling.png" });
+  for (const t of frames) {
+    await at(t);
+    const p = await putt();
+    await canvas.screenshot({ path: `shots/putt-at-${t}s.png` });
+    console.log(`frame   ${t}s: ball (${p.x.toFixed(0)}, ${p.y.toFixed(0)}) at ${p.speed.toFixed(0)} px/s -> shots/putt-at-${t}s.png`);
+  }
 
   const t0 = Date.now();
   await page.waitForFunction(() => !window.putt.moving, null, { timeout: 10000 });

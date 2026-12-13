@@ -3,7 +3,8 @@ import type { Segment } from "../core/geometry";
 import { type Ball, isMoving } from "../core/physics";
 import { type Aim, aimFromDrag, isOnBall, shotVelocity } from "../core/shot";
 import { stepHole } from "../core/sim";
-import type { Vec } from "../core/vec";
+import { type Vec, len } from "../core/vec";
+import { ShotTrace } from "./trace";
 
 /** After holing out, a click only restarts once the drop and banner have had this long (s). */
 export const RESTART_DELAY = 0.6;
@@ -22,6 +23,8 @@ export class Play {
   /** Where the ball was when it dropped, for the drop animation. */
   dropFrom: Vec = { x: 0, y: 0 };
   readonly walls: Segment[];
+  /** Path, speeds and wall hits of the current shot, for the debug view. */
+  readonly trace = new ShotTrace();
 
   constructor(readonly course: Course) {
     this.ball = { pos: { ...course.tee }, vel: { x: 0, y: 0 } };
@@ -45,6 +48,7 @@ export class Play {
     this.pull = null;
     this.holed = false;
     this.holedFor = 0;
+    this.trace.clear();
   }
 
   pointerDown(p: Vec): void {
@@ -68,6 +72,8 @@ export class Play {
     this.ball.vel = shotVelocity(aim);
     this.strokes++;
     this.bounces = 0;
+    this.trace.clear();
+    this.trace.record(this.ball.pos.x, this.ball.pos.y, len(this.ball.vel), 0);
   }
 
   cancelAim(): void {
@@ -80,8 +86,10 @@ export class Play {
       return;
     }
     const before = { ...this.ball.pos };
-    const { hits, holed } = stepHole(this.ball, this.walls, this.course, this.course.cup, dt);
+    const wasMoving = isMoving(this.ball);
+    const { hits, holed } = stepHole(this.ball, this.walls, this.course, this.course.cup, dt, (wall) => this.trace.hit(wall));
     this.bounces += hits;
+    if (wasMoving || isMoving(this.ball)) this.trace.record(this.ball.pos.x, this.ball.pos.y, len(this.ball.vel), dt);
     if (holed) {
       this.holed = true;
       this.holedFor = 0;

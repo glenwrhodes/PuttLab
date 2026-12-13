@@ -6,6 +6,8 @@ import { attachPointer } from "./game/input";
 import { startLoop } from "./game/loop";
 import { Play, RESTART_DELAY } from "./game/play";
 import { exposePuttApi } from "./game/puttApi";
+import { debugFromQuery } from "./game/trace";
+import { drawDebug } from "./render/debug";
 import { drawAim, drawPowerMeter } from "./render/aim";
 import { drawBall } from "./render/ball";
 import { CourseArt } from "./render/course";
@@ -20,6 +22,8 @@ const ctx = canvas.getContext("2d")!;
 const play = new Play(PRACTICE);
 const art = new CourseArt(PRACTICE);
 let viewScale = 1;
+/** Physics overlay: on with ?debug=1, toggled with D. */
+let debug = debugFromQuery(window.location.search);
 
 /** Seconds the ball takes to slide to the cup centre and sink. */
 const DROP_TIME = 0.18;
@@ -58,6 +62,7 @@ function render(): void {
   drawBall(ctx, ballPos, ballSize);
   if (!play.holed) drawOccluders(ctx, art.pieces, ballPos);
   if (!ballInFront) drawFlag(ctx, cup, t);
+  if (debug) drawDebug(ctx, play);
 
   drawTitle(ctx);
   drawStrokes(ctx, play.strokes);
@@ -73,8 +78,9 @@ attachPointer(canvas, {
 });
 window.addEventListener("keydown", (e) => {
   if (e.key === "r" || e.key === "R") play.reset();
+  if (e.key === "d" || e.key === "D") debug = !debug;
 });
-exposePuttApi(() => play, canvas);
+exposePuttApi(() => play, canvas, () => debug);
 
 window.addEventListener("resize", resize);
 resize();
