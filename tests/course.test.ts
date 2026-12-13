@@ -34,7 +34,7 @@ describe("practice course", () => {
       const speed = (0.2 + rand() * 0.8) * MAX_SHOT_SPEED;
       const ball = { pos: { ...PRACTICE.tee }, vel: { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed } };
       while (isMoving(ball)) {
-        stepBall(ball, PHYSICS_DT, walls, PRACTICE.slopes);
+        stepBall(ball, PHYSICS_DT, walls, PRACTICE);
         if (!pointInPolygon(ball.pos, PRACTICE.outline)) offGreen++;
         if (pointInPolygon(ball.pos, block)) onBlock++;
         for (const w of walls) closest = Math.min(closest, dist(ball.pos, closestPointOnSegment(ball.pos, w.a, w.b)));
@@ -51,7 +51,7 @@ describe("practice course", () => {
     const ball = { pos: { ...PRACTICE.tee }, vel: scale(dir, 0.85 * MAX_SHOT_SPEED) };
     let firstHitY: number | null = null;
     while (isMoving(ball)) {
-      const hits = stepBall(ball, PHYSICS_DT, walls, PRACTICE.slopes);
+      const hits = stepBall(ball, PHYSICS_DT, walls, PRACTICE);
       if (hits > 0 && firstHitY === null) firstHitY = ball.pos.y;
     }
     expect(firstHitY).not.toBeNull();

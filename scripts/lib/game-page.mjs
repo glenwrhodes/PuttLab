@@ -1,5 +1,6 @@
 // Shared harness for headless scripts: starts Vite on a free port, opens the game in the
-// Chrome already installed on this PC (headless), runs `fn(page)`, then shuts everything down.
+// Chrome already installed on this PC (headless), runs `fn(page, server)`, then shuts everything
+// down. `server.ssrLoadModule("/src/...")` gives the script the real game code in Node.
 // Fails (exit code 1) if the page logs any errors.
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
@@ -18,7 +19,7 @@ export async function withGamePage(query, fn) {
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     await page.goto(url, { waitUntil: "networkidle" });
     await page.waitForFunction(() => window.putt !== undefined);
-    await fn(page);
+    await fn(page, server);
     if (errors.length) {
       console.error("page errors:\n" + errors.join("\n"));
       process.exitCode = 1;

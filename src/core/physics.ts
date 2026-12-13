@@ -1,6 +1,7 @@
 import { WALL_THICKNESS } from "./course";
 import { type Segment, closestPointOnSegment } from "./geometry";
-import { type Slope, slopeAccelAt } from "./slope";
+import { slopeAccelAt } from "./slope";
+import { NO_TERRAIN, SAND_DRAG, SAND_FRICTION, type Terrain, inSand } from "./terrain";
 import { type Vec, len, scale } from "./vec";
 
 /** All distances are game pixels, all times seconds. */
@@ -31,19 +32,25 @@ export interface Ball {
 
 export const isMoving = (ball: Ball): boolean => ball.vel.x !== 0 || ball.vel.y !== 0;
 
+/** Rolling resistance (px/s²) and drag (1/s) for the surface under a point: sand or grass. */
+export function resistanceAt(p: Vec, terrain: Terrain): { roll: number; drag: number } {
+  return inSand(p, terrain) ? { roll: SAND_FRICTION, drag: SAND_DRAG } : { roll: ROLL_FRICTION, drag: DRAG };
+}
+
 /**
- * Advance the ball by one fixed step, in place: slope push, rolling resistance, then movement
- * with wall bounces. Returns wall hits.
+ * Advance the ball by one fixed step, in place: slope push, rolling resistance for the surface
+ * it is on, then movement with wall bounces. Returns wall hits.
  */
-export function stepBall(ball: Ball, dt: number, walls: readonly Segment[], slopes: readonly Slope[] = []): number {
-  const g = slopeAccelAt(ball.pos, slopes);
+export function stepBall(ball: Ball, dt: number, walls: readonly Segment[], terrain: Terrain = NO_TERRAIN): number {
+  const g = slopeAccelAt(ball.pos, terrain.slopes);
   const onSlope = g.x !== 0 || g.y !== 0;
+  const { roll, drag } = resistanceAt(ball.pos, terrain);
 
   // A (nearly) still ball stays put unless the slope, minus whatever walls it is resting
   // against, pushes harder than rolling resistance can hold.
   if (len(ball.vel) < STOP_SPEED) {
     const push = onSlope ? unblockedPush(g, contactNormals(ball.pos, walls)) : g;
-    if (len(push) <= ROLL_FRICTION) {
+    if (len(push) <= roll) {
       ball.vel = { x: 0, y: 0 };
       return 0;
     }
@@ -53,7 +60,7 @@ export function stepBall(ball: Ball, dt: number, walls: readonly Segment[], slop
   // slope's push. In that order a ball on a slope is never left with zero velocity unless the
   // check above decided it can stay put, e.g. at the top of a bounce back uphill.
   const speed = len(ball.vel);
-  const newSpeed = Math.max(0, speed - (ROLL_FRICTION + DRAG * speed) * dt);
+  const newSpeed = Math.max(0, speed - (roll + drag * speed) * dt);
   if (newSpeed <= STOP_SPEED && !onSlope) {
     ball.vel = { x: 0, y: 0 };
     return 0;

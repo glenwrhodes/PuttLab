@@ -5,6 +5,7 @@ import { mix } from "./color";
 import { drawCupHole } from "./cup";
 import { type Facet, facetMesh } from "./facets";
 import { PALETTE } from "./palette";
+import { drawSand } from "./sand";
 import { drawSlopeShading } from "./slope";
 import { type WallPiece, drawWallShadows, drawWalls, wallPieces } from "./walls";
 
@@ -46,7 +47,7 @@ export class CourseArt {
   private walls: HTMLCanvasElement | null = null;
   private layerScale = 0;
 
-  constructor(readonly course: Course, seed = 7) {
+  constructor(readonly course: Course, private readonly seed = 7) {
     this.pieces = wallPieces(course);
     this.backdrop = facetMesh({ x: 0, y: 0, w: VIEW_W, h: VIEW_H, cell: 110, seed: seed + 1, bump: 22, noise: 0.1 });
     const xs = course.outline.map((p) => p.x);
@@ -77,6 +78,7 @@ export class CourseArt {
     drawFacets(g, this.grass, PALETTE.grassDark, PALETTE.grassLight);
     g.restore();
     for (const s of this.course.slopes) drawSlopeShading(g, s, this.course.outline);
+    this.course.sand.forEach((poly, i) => drawSand(g, poly, this.seed + 10 + i));
     drawCupHole(g, this.course.cup);
 
     const [walls, wctx] = makeLayer(w, h, scale);

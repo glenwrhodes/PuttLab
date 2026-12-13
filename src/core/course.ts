@@ -17,6 +17,8 @@ export interface Course {
   cup: Vec;
   /** Tilted areas of green. */
   slopes: Slope[];
+  /** Closed polygons of sand: the ball slows far faster in them. */
+  sand: Vec[][];
 }
 
 /** Every wall centre line in the course, for collision. */

@@ -80,7 +80,7 @@ export class Play {
       return;
     }
     const before = { ...this.ball.pos };
-    const { hits, holed } = stepHole(this.ball, this.walls, this.course.slopes, this.course.cup, dt);
+    const { hits, holed } = stepHole(this.ball, this.walls, this.course, this.course.cup, dt);
     this.bounces += hits;
     if (holed) {
       this.holed = true;

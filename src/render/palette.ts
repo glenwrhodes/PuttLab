@@ -4,6 +4,12 @@ export const PALETTE = {
   backdropLight: "#d6def8",
   grassDark: "#8fd5a3",
   grassLight: "#b8f0c6",
+  fringe: "#c6f5d2",
+  sandDark: "#efd29a",
+  sandLight: "#fcecc6",
+  sandShadow: "rgba(150, 105, 50, 0.20)",
+  sandLit: "rgba(255, 252, 240, 0.55)",
+  sandLip: "#ddb87c",
 
   wallTop: "#fff6ea",
   wallTopLit: "#fffbf4",

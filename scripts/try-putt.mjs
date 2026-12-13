@@ -1,15 +1,26 @@
 // Takes one real shot in headless Chrome with the mouse, using window.putt to find the ball.
 // Saves shots/putt-aim.png, putt-rolling.png, putt-stopped.png, plus putt-trace.png (the straight
 // aim line dashed against the real path), and checks the ball set off the opposite way to the pull
-// and came to rest on the canvas.
-// Usage: npm run try:putt -- [pullX] [pullY]   (pull offset from the ball in CSS px, default -150 60)
+// and came to rest on the canvas. It also replays the shot in Node with the real physics and
+// checks the browser ended up in the same place.
+//
+// Usage: npm run try:putt -- [pullX] [pullY] [--without=sand|slopes]
+//   pull offset from the ball in CSS px (default -150 60).
+//   --without=sand also draws (blue) where the same shot would have gone with no sand on the hole.
 import { mkdirSync } from "node:fs";
 import { withGamePage } from "./lib/game-page.mjs";
 
-const pullX = Number(process.argv[2] ?? -150);
-const pullY = Number(process.argv[3] ?? 60);
+const args = process.argv.slice(2);
+const nums = args.filter((a) => !a.startsWith("--")).map(Number);
+const pullX = nums[0] ?? -150;
+const pullY = nums[1] ?? 60;
+const without = args.find((a) => a.startsWith("--without="))?.split("=")[1];
+if (without && !["sand", "slopes"].includes(without)) {
+  console.error(`--without must be sand or slopes, not "${without}"`);
+  process.exit(2);
+}
 
-await withGamePage("", async (page) => {
+await withGamePage("", async (page, server) => {
   mkdirSync("shots", { recursive: true });
   const canvas = page.locator("#game");
   const putt = () => page.evaluate(() => ({ ...Object.fromEntries(Object.keys(window.putt).map((k) => [k, window.putt[k]])) }));
@@ -47,10 +58,24 @@ await withGamePage("", async (page) => {
 
   const path = await pathDone;
 
-  // Trace frame: the straight line the shot was aimed along (dashed) against the path it really
-  // took (solid), drawn on a temporary overlay above the game canvas.
+  // Replay the same shot with the game's own code in Node: once as played, once without a feature.
+  const { PRACTICE } = await server.ssrLoadModule("/src/core/holes.ts");
+  const { aimFromDrag, shotVelocity } = await server.ssrLoadModule("/src/core/shot.ts");
+  const { simulateShot } = await server.ssrLoadModule("/src/core/sim.ts");
+  const tee = { x: start.x, y: start.y };
+  const vel = shotVelocity(aimFromDrag(tee, { x: tee.x + pullX, y: tee.y + pullY }));
+  const sim = simulateShot(PRACTICE, tee, vel);
+  let ghost = null;
+  if (without) {
+    const ghostPath = [];
+    const result = simulateShot({ ...PRACTICE, [without]: [] }, tee, vel, undefined, 20, ghostPath);
+    ghost = { path: ghostPath.map((p) => [p.x, p.y]), result };
+  }
+
+  // Trace frame: straight aim line (white dashes), the real path (pink) and, with --without, the
+  // path the shot would have taken without that feature (blue dashes). Drawn on a temporary overlay.
   await page.evaluate(
-    ({ path, start, pull }) => {
+    ({ path, ghost, start, pull }) => {
       const game = document.getElementById("game");
       const r = game.getBoundingClientRect();
       const o = document.createElement("canvas");
@@ -61,22 +86,28 @@ await withGamePage("", async (page) => {
       document.body.appendChild(o);
       const g = o.getContext("2d");
       const k = r.width / 1280;
+      const line = (pts, color, dash) => {
+        g.setLineDash(dash);
+        g.strokeStyle = color;
+        g.lineWidth = 3;
+        g.beginPath();
+        pts.forEach(([x, y], i) => (i === 0 ? g.moveTo(x * k, y * k) : g.lineTo(x * k, y * k)));
+        g.stroke();
+      };
       const len = Math.hypot(pull.x, pull.y);
-      g.setLineDash([10, 9]);
-      g.lineWidth = 3;
-      g.strokeStyle = "rgba(255, 255, 255, 0.95)";
-      g.beginPath();
-      g.moveTo(start.x * k, start.y * k);
-      g.lineTo((start.x - (pull.x / len) * 1500) * k, (start.y - (pull.y / len) * 1500) * k);
-      g.stroke();
-      g.setLineDash([]);
-      g.strokeStyle = "rgba(230, 90, 120, 0.9)";
-      g.lineWidth = 3;
-      g.beginPath();
-      path.forEach(([x, y], i) => (i === 0 ? g.moveTo(x * k, y * k) : g.lineTo(x * k, y * k)));
-      g.stroke();
+      line([[start.x, start.y], [start.x - (pull.x / len) * 1500, start.y - (pull.y / len) * 1500]], "rgba(255,255,255,0.95)", [10, 9]);
+      if (ghost) {
+        line(ghost, "rgba(70, 100, 210, 0.9)", [6, 6]);
+        const [ex, ey] = ghost[ghost.length - 1];
+        g.setLineDash([]);
+        g.strokeStyle = "rgba(70, 100, 210, 0.9)";
+        g.beginPath();
+        g.arc(ex * k, ey * k, 10 * k, 0, Math.PI * 2);
+        g.stroke();
+      }
+      line(path, "rgba(230, 90, 120, 0.9)", []);
     },
-    { path, start: { x: start.x, y: start.y }, pull: { x: pullX, y: pullY } },
+    { path, ghost: ghost?.path ?? null, start: tee, pull: { x: pullX, y: pullY } },
   );
   await canvas.screenshot({ path: "shots/putt-trace.png" });
   await page.evaluate(() => document.getElementById("trace-overlay").remove());
@@ -94,17 +125,20 @@ await withGamePage("", async (page) => {
     const d = Math.hypot(x - end.cupX, y - end.cupY);
     if (d < best.d) best = { d, speed };
   }
-  const passSpeed = best.speed;
   console.log(
-    end.holed
-      ? `cup     HOLED`
-      : `cup     not holed; closest pass ${best.d.toFixed(1)} px from centre at ~${passSpeed.toFixed(0)} px/s`,
+    end.holed ? `cup     HOLED` : `cup     not holed; closest pass ${best.d.toFixed(1)} px from centre at ~${best.speed.toFixed(0)} px/s`,
   );
+  const simGap = Math.hypot(sim.end.x - end.x, sim.end.y - end.y);
+  console.log(`replay  Node physics ends at ${fmt(sim.end)}${sim.holed ? " (holed)" : ""}: ${simGap.toFixed(2)} px from the browser`);
+  if (ghost) {
+    const r = ghost.result;
+    console.log(`without ${without}: ${r.holed ? "holed" : `would have stopped at ${fmt(r.end)}`}, ${Math.hypot(r.end.x - end.x, r.end.y - end.y).toFixed(0)} px from where it did`);
+  }
 
   // The ball must set off the opposite way to the pull (checked 450 ms in, before walls can turn it round much).
   const opposite = (rolling.x - start.x) * -pullX + (rolling.y - start.y) * -pullY > 0;
   const onCanvas = end.x >= end.radius && end.x <= 1280 - end.radius && end.y >= end.radius && end.y <= 720 - end.radius;
-  const ok = aiming.aiming && rolling.moving && opposite && onCanvas && end.strokes === 1;
+  const ok = aiming.aiming && rolling.moving && opposite && onCanvas && end.strokes === 1 && simGap < 0.5 && sim.holed === end.holed;
   console.log(ok ? "PASS" : "FAIL");
   if (!ok) process.exitCode = 1;
 });

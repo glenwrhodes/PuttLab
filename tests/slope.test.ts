@@ -10,7 +10,7 @@ import { len } from "../src/core/vec";
 const SOUTH: Slope = { x: 0, y: 0, w: 2000, h: 2000, dir: { x: 0, y: 1 }, strength: 320 };
 
 function run(ball: Ball, slopes: Slope[], walls: Segment[] = [], seconds = 1): void {
-  for (let t = 0; t < seconds; t += PHYSICS_DT) stepBall(ball, PHYSICS_DT, walls, slopes);
+  for (let t = 0; t < seconds; t += PHYSICS_DT) stepBall(ball, PHYSICS_DT, walls, { slopes, sand: [] });
 }
 
 describe("slope zones", () => {
@@ -42,12 +42,12 @@ describe("ball on a slope", () => {
   it("curves a ball rolling across it towards downhill", () => {
     const strip: Slope = { x: 100, y: -1000, w: 200, h: 2000, dir: { x: 0, y: 1 }, strength: 320 };
     const ball = { pos: { x: 0, y: 0 }, vel: { x: 700, y: 0 } };
-    while (ball.pos.x < 320) stepBall(ball, PHYSICS_DT, [], [strip]);
+    while (ball.pos.x < 320) stepBall(ball, PHYSICS_DT, [], { slopes: [strip], sand: [] });
     expect(ball.pos.y).toBeGreaterThan(5);
     expect(ball.vel.y).toBeGreaterThan(50);
     // Off the slope it rolls straight again: the heading no longer changes.
     const heading = ball.vel.y / ball.vel.x;
-    stepBall(ball, PHYSICS_DT, [], [strip]);
+    stepBall(ball, PHYSICS_DT, [], { slopes: [strip], sand: [] });
     expect(ball.vel.y / ball.vel.x).toBeCloseTo(heading, 9);
   });
 
@@ -62,7 +62,7 @@ describe("ball on a slope", () => {
     const flat = { pos: { x: 500, y: 1500 }, vel: { x: 0, y: -600 } };
     const up = { pos: { x: 500, y: 1500 }, vel: { x: 0, y: -600 } };
     while (isMoving(flat)) stepBall(flat, PHYSICS_DT, []);
-    for (let i = 0; i < 400 && up.vel.y <= 0; i++) stepBall(up, PHYSICS_DT, [], [SOUTH]);
+    for (let i = 0; i < 400 && up.vel.y <= 0; i++) stepBall(up, PHYSICS_DT, [], { slopes: [SOUTH], sand: [] });
     expect(1500 - up.pos.y).toBeLessThan(0.75 * (1500 - flat.pos.y));
   });
 
@@ -71,7 +71,7 @@ describe("ball on a slope", () => {
     const ball = { pos: { x: 500, y: 600 }, vel: { x: 0, y: 0 } };
     let t = 0;
     while ((t === 0 || isMoving(ball)) && t < 10) {
-      stepBall(ball, PHYSICS_DT, wall, [SOUTH]);
+      stepBall(ball, PHYSICS_DT, wall, { slopes: [SOUTH], sand: [] });
       t += PHYSICS_DT;
     }
     expect(isMoving(ball)).toBe(false);
@@ -101,7 +101,7 @@ describe("practice course slope", () => {
     const ball = { pos: { x: slope.x + slope.w / 2, y: 200 }, vel: { x: 0, y: 0 } };
     let t = 0;
     while ((t === 0 || isMoving(ball)) && t < 10) {
-      stepBall(ball, PHYSICS_DT, walls, PRACTICE.slopes);
+      stepBall(ball, PHYSICS_DT, walls, PRACTICE);
       t += PHYSICS_DT;
     }
     expect(isMoving(ball)).toBe(false);
