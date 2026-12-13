@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "tsc --noEmit && vitest run && vite build",
-    "shot": "node scripts/screenshot.mjs"
+    "shot": "node scripts/screenshot.mjs",
+    "try:putt": "node scripts/try-putt.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.66.0",
