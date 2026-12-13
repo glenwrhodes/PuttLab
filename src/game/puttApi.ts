@@ -1,7 +1,8 @@
 import type { Hole } from "../core/holes";
 import { BALL_RADIUS, isMoving } from "../core/physics";
 import { type Vec, len } from "../core/vec";
-import { viewToClient } from "../core/viewport";
+import { VIEW_W, viewToClient } from "../core/viewport";
+import type { Editor } from "../editor/editor";
 import type { Round } from "./round";
 
 /** Read-only snapshot getters for headless scripts (video takes, smoke tests). Game pixels unless noted. */
@@ -52,6 +53,16 @@ export interface PuttApi {
   readonly cornersClient: readonly Readonly<Vec>[];
   /** The editor's warnings for the hole being edited (checkHole's messages); empty when fine or not editing. */
   readonly problems: readonly string[];
+  /** Blocks and sand traps of the hole on screen, in game px. Fresh frozen copies. */
+  readonly blocks: readonly (readonly Readonly<Vec>[])[];
+  readonly sand: readonly (readonly Readonly<Vec>[])[];
+  /** The editor's drawing tool ("block" or "sand"), and the selected shape as "block 0" / "sand 2"; null outside the editor. */
+  readonly tool: "block" | "sand" | null;
+  readonly selected: string | null;
+  /** Where the canvas is and how big a game px is, in client px: client = canvasLeft + gameX * canvasScale (same for y). */
+  readonly canvasLeft: number;
+  readonly canvasTop: number;
+  readonly canvasScale: number;
 }
 
 /** What the API reads from: the round, plus the bits of screen state main.ts owns. */
@@ -66,7 +77,11 @@ export interface PuttSource {
   shownHole(): Hole;
   /** The editor's current problem messages; empty outside the editor. */
   problems(): string[];
+  /** The open editor, or null when playing. */
+  editor(): Editor | null;
 }
+
+const frozenPolys = (polys: readonly Vec[][]) => Object.freeze(polys.map((p) => Object.freeze(p.map((c) => Object.freeze({ x: c.x, y: c.y })))));
 
 declare global {
   interface Window {
@@ -112,6 +127,16 @@ export function exposePuttApi(src: PuttSource): void {
     get corners() { return Object.freeze(src.shownHole().outline.map((c) => Object.freeze({ x: c.x, y: c.y }))); },
     get cornersClient() { return Object.freeze(src.shownHole().outline.map((c) => Object.freeze(toClient(c)))); },
     get problems() { return Object.freeze([...src.problems()]); },
+    get blocks() { return frozenPolys(src.shownHole().blocks); },
+    get sand() { return frozenPolys(src.shownHole().sand); },
+    get tool() { return src.editor()?.tool ?? null; },
+    get selected() {
+      const s = src.editor()?.selected;
+      return s ? `${s.kind} ${s.index}` : null;
+    },
+    get canvasLeft() { return canvas.getBoundingClientRect().left; },
+    get canvasTop() { return canvas.getBoundingClientRect().top; },
+    get canvasScale() { return canvas.getBoundingClientRect().width / VIEW_W; },
   });
   Object.defineProperty(window, "putt", { value: api, writable: false, configurable: false });
 }

@@ -2,7 +2,7 @@ import type { Problem } from "../core/checkHole";
 import { BALL_RADIUS } from "../core/physics";
 import type { Vec } from "../core/vec";
 import { VIEW_H, VIEW_W } from "../core/viewport";
-import { GRID, HANDLE_RADIUS, type HandleId } from "../editor/editor";
+import { GRID, HANDLE_RADIUS, type HandleId, type Tool, rectSand } from "../editor/editor";
 import { FONT, PALETTE } from "./palette";
 import { drawPanel, pillText } from "./hud";
 
@@ -100,35 +100,140 @@ export function drawOutlineWarning(ctx: CanvasRenderingContext2D, outline: reado
 export const handleState = (id: HandleId, dragging: HandleId | null, hover: HandleId | null): HandleState =>
   dragging === id ? "drag" : hover === id && !dragging ? "hover" : "idle";
 
-const HINT = "Drag the tee, cup or corners  ·  Double-click an edge: add a corner  ·  Right-click a corner: remove it  ·  Esc: undo a drag";
-const HINT_Y = VIEW_H - 50;
+/** Two lines of how-to along the foot of the screen; the first names the current tool. */
+export const hintLines = (tool: Tool): [string, string] => [
+  `Drag on the green: draw ${tool === "block" ? "a block" : "a sand trap"}  ·  Drag a shape, the tee, the cup or a corner to move it  ·  Delete: remove the selected shape`,
+  "Double-click an edge: add a corner  ·  Right-click a corner: remove it  ·  B / S: block or sand  ·  Esc: undo a drag",
+];
+const HINT_H = 50;
+/** The foot panel (hint or problems) ends this far up from the bottom of the view. */
+const FOOT_GAP = 12;
+const HINT_Y = VIEW_H - FOOT_GAP - HINT_H;
 
 /**
  * Editor HUD: mode on the left, which hole in the middle, how to get back on the right, and a hint
  * along the bottom (left out while the problems panel has that spot).
  */
-export function drawEditorHud(ctx: CanvasRenderingContext2D, holeNumber: number, hint = true): void {
+export function drawEditorHud(ctx: CanvasRenderingContext2D, holeNumber: number, tool: Tool, hint = true): void {
   pillText(ctx, "Editor", 28, 22, "left");
   pillText(ctx, `Editing hole ${holeNumber}`, VIEW_W / 2, 22, "center");
   pillText(ctx, "E: back to play", VIEW_W - 28, 22, "right");
   if (!hint) return;
 
-  ctx.font = `700 15px ${FONT}`;
-  const w = ctx.measureText(HINT).width + 32;
-  drawPanel(ctx, (VIEW_W - w) / 2, HINT_Y, w, 34);
+  const lines = hintLines(tool);
+  ctx.font = `700 14px ${FONT}`;
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 32;
+  drawPanel(ctx, (VIEW_W - w) / 2, HINT_Y, w, HINT_H, 16);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = PALETTE.inkMuted;
-  ctx.fillText(HINT, VIEW_W / 2, HINT_Y + 18);
+  ctx.fillText(lines[0], VIEW_W / 2, HINT_Y + 16);
+  ctx.fillText(lines[1], VIEW_W / 2, HINT_Y + 35);
 }
 
 /**
- * Box (game px) of the problems panel for `count` problems: in the hint bar's place at the foot of the
+ * Box (game px) of the problems panel for `count` problems: in the hint's place at the foot of the
  * screen, growing upwards, so a single warning never covers the green.
  */
 export function problemsBox(count: number, width: number): { x: number; y: number; w: number; h: number } {
   const h = 18 + count * 26;
-  return { x: (VIEW_W - width) / 2, y: HINT_Y + 34 - h, w: width, h };
+  return { x: (VIEW_W - width) / 2, y: VIEW_H - FOOT_GAP - h, w: width, h };
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The two tool buttons, in the top bar just right of the "Editor" pill. */
+export function toolbarLayout(): Record<Tool, Box> {
+  return {
+    block: { x: 152, y: 24, w: 108, h: 40 },
+    sand: { x: 268, y: 24, w: 108, h: 40 },
+  };
+}
+
+/** Which tool button (if any) is under `p`. */
+export function toolAt(p: Vec): Tool | null {
+  const t = toolbarLayout();
+  for (const tool of ["block", "sand"] as const) {
+    const b = t[tool];
+    if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return tool;
+  }
+  return null;
+}
+
+/** Block and Sand buttons, each with a little swatch; the current tool is filled dark. */
+export function drawToolbar(ctx: CanvasRenderingContext2D, tool: Tool): void {
+  const layout = toolbarLayout();
+  for (const t of ["block", "sand"] as const) {
+    const b = layout[t];
+    const on = t === tool;
+    if (on) {
+      ctx.fillStyle = PALETTE.shadowSoft;
+      ctx.beginPath();
+      ctx.roundRect(b.x + 3, b.y + 4, b.w, b.h, b.h / 2);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.ink;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, b.h / 2);
+      ctx.fill();
+    } else drawPanel(ctx, b.x, b.y, b.w, b.h);
+    // Swatch: a cream block or a little sand octagon.
+    const sx = b.x + 22;
+    const sy = b.y + b.h / 2;
+    ctx.fillStyle = t === "block" ? PALETTE.wallTop : PALETTE.sandDark;
+    ctx.strokeStyle = t === "block" ? PALETTE.wallSideDark : PALETTE.sandLip;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (t === "block") ctx.roundRect(sx - 8, sy - 8, 16, 16, 3);
+    else rectSand({ x: sx - 9, y: sy - 8 }, { x: sx + 9, y: sy + 8 }).forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = `800 18px ${FONT}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = on ? "#ffffff" : PALETTE.ink;
+    ctx.fillText(t === "block" ? "Block" : "Sand", b.x + 38, sy + 1);
+  }
+}
+
+function tracePoly(ctx: CanvasRenderingContext2D, poly: readonly Vec[]): void {
+  ctx.beginPath();
+  poly.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  ctx.closePath();
+}
+
+/** The shape being drawn: a see-through block or sand trap, or just a dashed outline while still too small. */
+export function drawShapePreview(ctx: CanvasRenderingContext2D, tool: Tool, poly: readonly Vec[], ok: boolean): void {
+  ctx.save();
+  tracePoly(ctx, poly);
+  if (ok) {
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = tool === "block" ? PALETTE.wallTop : PALETTE.sandLight;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.setLineDash([7, 5]);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = ok ? (tool === "block" ? PALETTE.wallSideDark : PALETTE.sandLip) : PALETTE.inkMuted;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Outline round a block or trap: red when it has a problem, dark dashed when selected, light when hovered. */
+export function drawItemOutline(ctx: CanvasRenderingContext2D, poly: readonly Vec[], state: "hover" | "selected" | "bad"): void {
+  ctx.save();
+  tracePoly(ctx, poly);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = state === "hover" ? 2 : 3;
+  ctx.strokeStyle = state === "bad" ? WARN : state === "selected" ? PALETTE.ink : "rgba(61, 90, 84, 0.45)";
+  if (state !== "bad") ctx.setLineDash([8, 5]);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** What's wrong with the hole right now, in a red-edged panel where the hint usually is. Nothing when the hole is fine. */

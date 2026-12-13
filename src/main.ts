@@ -3,7 +3,7 @@ import { HOLES, type Hole } from "./core/holes";
 import { PHYSICS_DT } from "./core/physics";
 import type { Vec } from "./core/vec";
 import { clientToView, fitView } from "./core/viewport";
-import { Editor, cornerHandle, editFromQuery } from "./editor/editor";
+import { Editor, bigEnough, cornerHandle, editFromQuery, sameItem, shapeFor } from "./editor/editor";
 import { attachPointer } from "./game/input";
 import { startLoop } from "./game/loop";
 import { SCORECARD_DELAY } from "./game/play";
@@ -20,10 +20,14 @@ import {
   drawEditorHud,
   drawGrid,
   drawHandle,
+  drawItemOutline,
   drawOutlineWarning,
   drawProblems,
+  drawShapePreview,
   drawTeeMarker,
+  drawToolbar,
   handleState,
+  toolAt,
 } from "./render/editor";
 import { drawHoleLabel, drawHoledBanner, drawStrokes, drawTitle, holedMessage, moveOnPrompt } from "./render/hud";
 import { drawFinalScreen, finalLayout, inBox } from "./render/final";
@@ -104,13 +108,30 @@ function renderEditor(ed: Editor, t: number): void {
   if (teeInFront) drawFlag(ctx, hole.cup, t);
   drawTeeMarker(ctx, hole.tee);
   if (!teeInFront) drawFlag(ctx, hole.cup, t);
+  // Blocks and traps: red if something's wrong with them, dashed if selected or under the pointer.
+  for (const kind of ["sand", "block"] as const) {
+    (kind === "block" ? hole.blocks : hole.sand).forEach((poly, index) => {
+      const item = { kind, index };
+      if (ed.isBadItem(item)) drawItemOutline(ctx, poly, "bad");
+      else if (sameItem(ed.selected, item)) drawItemOutline(ctx, poly, "selected");
+      else if (sameItem(ed.hoverItem, item)) drawItemOutline(ctx, poly, "hover");
+    });
+  }
+  if (ed.drawing) drawShapePreview(ctx, ed.tool, shapeFor(ed.tool, ed.drawing.from, ed.drawing.to), bigEnough(ed.tool, ed.drawing.from, ed.drawing.to));
   if (ed.isBad("green")) drawOutlineWarning(ctx, hole.outline);
   hole.outline.forEach((c, i) => drawCorner(ctx, c, handleState(cornerHandle(i), ed.dragging, ed.hover)));
   drawHandle(ctx, hole.tee, handleState("tee", ed.dragging, ed.hover), ed.isBad("tee"));
   drawHandle(ctx, hole.cup, handleState("cup", ed.dragging, ed.hover), ed.isBad("cup"));
-  drawEditorHud(ctx, round.number, ed.problems.length === 0);
+  drawEditorHud(ctx, round.number, ed.tool, ed.problems.length === 0);
+  drawToolbar(ctx, ed.tool);
   drawProblems(ctx, ed.problems);
-  canvas.style.cursor = ed.dragging ? "grabbing" : ed.hover ? "grab" : "";
+  canvas.style.cursor =
+    ed.dragging || ed.movingItem ? "grabbing"
+    : ed.drawing ? "crosshair"
+    : toolAt(pointer) ? "pointer"
+    : ed.hover ? "grab"
+    : ed.hoverItem ? "move"
+    : "";
 }
 
 function renderPlay(t: number): void {
@@ -166,8 +187,11 @@ function render(): void {
 attachPointer(canvas, {
   down: (p) => {
     pointer = p;
-    if (mode === "edit") editor?.pointerDown(p);
-    else if (!finalShown()) round.pointerDown(p);
+    if (mode === "edit") {
+      const tool = toolAt(p);
+      if (tool) editor?.setTool(tool);
+      else editor?.pointerDown(p);
+    } else if (!finalShown()) round.pointerDown(p);
     else if (overPlayAgain()) round.playAgain();
   },
   move: (p) => {
@@ -200,7 +224,15 @@ window.addEventListener("keydown", (e) => {
     else openEditor();
     return;
   }
-  if (mode === "edit") return;
+  if (mode === "edit") {
+    if (e.key === "b" || e.key === "B") editor?.setTool("block");
+    if (e.key === "s" || e.key === "S") editor?.setTool("sand");
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault(); // Backspace mustn't navigate away
+      editor?.deleteSelected();
+    }
+    return;
+  }
   if (e.key === "Tab") {
     e.preventDefault(); // keep focus where it is
     tabHeld = true;
@@ -222,6 +254,7 @@ exposePuttApi({
   mode: () => mode,
   shownHole,
   problems: () => (mode === "edit" && editor ? editor.problems.map((p) => p.message) : []),
+  editor: () => (mode === "edit" ? editor : null),
 });
 
 if (editFromQuery(window.location.search)) openEditor();
