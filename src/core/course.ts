@@ -12,6 +12,8 @@ export interface Course {
   blocks: Vec[][];
   /** Where the ball starts. */
   tee: Vec;
+  /** Centre of the hole. */
+  cup: Vec;
 }
 
 /** Every wall centre line in the course, for collision. */

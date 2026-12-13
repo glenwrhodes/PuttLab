@@ -14,6 +14,14 @@ export const PALETTE = {
   powerLow: "#7fd8be",
   powerMid: "#ffd97a",
   powerHigh: "#ff9b85",
+  inkMuted: "#6f8b84",
+  cupRim: "#d4f4dc",
+  cup: "#4f726a",
+  cupDeep: "#36524c",
+  pole: "#ffffff",
+  flag: "#ff9b85",
+  flagShade: "#f07f6a",
+  banner: "rgba(255, 255, 255, 0.94)",
 } as const;
 
 export const FONT = `ui-rounded, "Segoe UI Rounded", "Segoe UI", system-ui, sans-serif`;

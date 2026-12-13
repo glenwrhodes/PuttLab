@@ -17,6 +17,10 @@ export interface PuttApi {
   /** Wall hits since the last shot was taken. */
   readonly bounces: number;
   readonly radius: number;
+  /** True once the ball has dropped into the cup. */
+  readonly holed: boolean;
+  readonly cupX: number;
+  readonly cupY: number;
   /** Ball position in client (CSS) pixels, ready for page.mouse. */
   readonly clientX: number;
   readonly clientY: number;
@@ -44,6 +48,9 @@ export function exposePuttApi(getPlay: () => Play, canvas: HTMLCanvasElement): v
     get strokes() { return getPlay().strokes; },
     get bounces() { return getPlay().bounces; },
     radius: BALL_RADIUS,
+    get holed() { return getPlay().holed; },
+    get cupX() { return getPlay().course.cup.x; },
+    get cupY() { return getPlay().course.cup.y; },
     get clientX() { return client().x; },
     get clientY() { return client().y; },
   });

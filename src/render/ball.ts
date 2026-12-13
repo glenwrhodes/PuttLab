@@ -2,14 +2,16 @@ import { BALL_RADIUS } from "../core/physics";
 import type { Vec } from "../core/vec";
 import { PALETTE } from "./palette";
 
-/** Flat white ball: offset drop shadow, a shaded lower facet, a small highlight. */
-export function drawBall(ctx: CanvasRenderingContext2D, p: Vec): void {
-  const r = BALL_RADIUS;
+/** Flat white ball: offset drop shadow, a shaded lower facet, a small highlight. `size` shrinks it as it drops. */
+export function drawBall(ctx: CanvasRenderingContext2D, p: Vec, size = 1): void {
+  const r = BALL_RADIUS * size;
 
-  ctx.fillStyle = PALETTE.shadow;
-  ctx.beginPath();
-  ctx.ellipse(p.x + 3, p.y + 5, r, r * 0.8, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (size === 1) {
+    ctx.fillStyle = PALETTE.shadow;
+    ctx.beginPath();
+    ctx.ellipse(p.x + 3, p.y + 5, r, r * 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   ctx.save();
   ctx.beginPath();

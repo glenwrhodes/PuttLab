@@ -1,6 +1,9 @@
 import type { Course } from "./course";
 
-/** Test green: a chamfered rectangle with one block in the middle, blocking the straight line from the tee. */
+/**
+ * Test green: a chamfered rectangle with one block in the middle. The block stands on the straight
+ * line from the tee to the cup, so you have to go round it or bank off a wall.
+ */
 export const PRACTICE: Course = {
   outline: [
     { x: 200, y: 100 },
@@ -21,4 +24,5 @@ export const PRACTICE: Course = {
     ],
   ],
   tee: { x: 280, y: 355 },
+  cup: { x: 980, y: 355 },
 };
