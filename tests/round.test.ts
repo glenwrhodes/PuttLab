@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { DOGLEG, HOLES, PRACTICE } from "../src/core/holes";
+import { DOGLEG, type Hole, PRACTICE } from "../src/core/holes";
 import { RESTART_DELAY } from "../src/game/play";
 import { Round, holeFromQuery } from "../src/game/round";
+
+/** A fixed two-hole round, so these tests don't change as the course grows. */
+const HOLES: readonly Hole[] = [PRACTICE, DOGLEG];
 
 /** Drop the ball on the current hole with a one-stroke tap from just short of the cup. */
 function holeIt(round: Round): void {

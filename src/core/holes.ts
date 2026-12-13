@@ -81,5 +81,111 @@ export const DOGLEG: Hole = {
   sand: [],
 };
 
+/**
+ * Hole 3, the gate: two rooms joined by a narrow neck. The tee and cup are offset so the straight
+ * line between them clips the neck; you have to thread it, then putt.
+ */
+export const GATE: Hole = {
+  par: 3,
+  outline: [
+    { x: 200, y: 130 },
+    { x: 500, y: 130 },
+    { x: 560, y: 190 },
+    { x: 560, y: 330 },
+    { x: 720, y: 330 },
+    { x: 720, y: 190 },
+    { x: 780, y: 130 },
+    { x: 1080, y: 130 },
+    { x: 1140, y: 190 },
+    { x: 1140, y: 550 },
+    { x: 1080, y: 610 },
+    { x: 780, y: 610 },
+    { x: 720, y: 550 },
+    { x: 720, y: 410 },
+    { x: 560, y: 410 },
+    { x: 560, y: 550 },
+    { x: 500, y: 610 },
+    { x: 200, y: 610 },
+    { x: 140, y: 550 },
+    { x: 140, y: 190 },
+  ],
+  blocks: [],
+  tee: { x: 250, y: 500 },
+  cup: { x: 1020, y: 240 },
+  slopes: [],
+  sand: [],
+};
+
+/**
+ * Hole 4, the hairpin: a tongue of wall splits the green into two arms joined on the right. Too
+ * far to go round in one, so bank off the far wall into the top arm, then putt back to the cup.
+ */
+export const HAIRPIN: Hole = {
+  par: 3,
+  outline: [
+    { x: 200, y: 110 },
+    { x: 1080, y: 110 },
+    { x: 1140, y: 170 },
+    { x: 1140, y: 570 },
+    { x: 1080, y: 630 },
+    { x: 200, y: 630 },
+    { x: 140, y: 570 },
+    { x: 140, y: 410 },
+    { x: 780, y: 410 },
+    { x: 800, y: 390 },
+    { x: 800, y: 350 },
+    { x: 780, y: 330 },
+    { x: 140, y: 330 },
+    { x: 140, y: 170 },
+  ],
+  blocks: [],
+  tee: { x: 240, y: 520 },
+  cup: { x: 260, y: 220 },
+  slopes: [],
+  sand: [],
+};
+
+/**
+ * Hole 5, bumpers: a diamond sits right on the line to the cup and two squares guard the cup's
+ * approach from above and below, so a ball deflected round the diamond has to come back through the middle.
+ */
+export const BUMPERS: Hole = {
+  par: 3,
+  outline: [
+    { x: 200, y: 140 },
+    { x: 1080, y: 140 },
+    { x: 1140, y: 200 },
+    { x: 1140, y: 540 },
+    { x: 1080, y: 600 },
+    { x: 200, y: 600 },
+    { x: 140, y: 540 },
+    { x: 140, y: 200 },
+  ],
+  blocks: [
+    [
+      { x: 640, y: 300 },
+      { x: 710, y: 370 },
+      { x: 640, y: 440 },
+      { x: 570, y: 370 },
+    ],
+    [
+      { x: 830, y: 220 },
+      { x: 890, y: 220 },
+      { x: 890, y: 280 },
+      { x: 830, y: 280 },
+    ],
+    [
+      { x: 830, y: 460 },
+      { x: 890, y: 460 },
+      { x: 890, y: 520 },
+      { x: 830, y: 520 },
+    ],
+  ],
+  tee: { x: 240, y: 370 },
+  cup: { x: 1040, y: 370 },
+  slopes: [],
+  sand: [],
+};
+
 /** The round, in order. */
-export const HOLES: readonly Hole[] = [PRACTICE, DOGLEG];
+export const HOLES: readonly Hole[] = [PRACTICE, DOGLEG, GATE, HAIRPIN, BUMPERS];

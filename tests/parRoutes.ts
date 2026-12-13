@@ -1,5 +1,5 @@
 // Par routes for the holes, shared by tests/holes.test.ts and scripts/play-hole.mjs.
-import { DOGLEG, type Hole, PRACTICE } from "../src/core/holes";
+import { BUMPERS, DOGLEG, GATE, HAIRPIN, type Hole, PRACTICE } from "../src/core/holes";
 import { MAX_SHOT_SPEED } from "../src/core/shot";
 import { simulateShot } from "../src/core/sim";
 import type { Vec } from "../src/core/vec";
@@ -14,6 +14,9 @@ export interface RouteShot {
 export const PAR_ROUTES: [Hole, RouteShot[]][] = [
   [PRACTICE, [{ angle: -45, power: 0.8 }, { angle: -66.2, power: 0.38 }]], // bank off the top wall, then putt
   [DOGLEG, [{ angle: -42, power: 0.9 }, { angle: -74, power: 0.42 }]], // off the fairway's top wall into the elbow, then up
+  [GATE, [{ angle: -24, power: 0.6 }, { angle: -28.6, power: 0.35 }]], // thread the neck, then putt up to the cup
+  [HAIRPIN, [{ angle: 6, power: 1 }, { angle: -177.3, power: 0.72 }]], // off the bottom-right corner up into the top arm, then the long putt back
+  [BUMPERS, [{ angle: -45, power: 0.5 }, { angle: 14.8, power: 0.52 }]], // up over the diamond, then down between the squares
 ];
 
 /** Strokes the route takes to hole out, or null if it never drops. */
